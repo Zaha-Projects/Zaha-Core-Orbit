@@ -15,6 +15,8 @@ use App\Modules\Movement\Http\Controllers\AvailabilityController;
 use App\Modules\Movement\Http\Controllers\MovementDashboardController;
 use App\Modules\Movement\Http\Controllers\Requests\MovementRequestController;
 use App\Modules\Movement\Http\Controllers\Requests\MovementRequestReviewController;
+use App\Modules\Movement\Http\Controllers\Trips\TripPlanningController;
+use App\Modules\Movement\Http\Controllers\Trips\TripPublicationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('dashboard/movement')->name('movement.')->group(function () {
@@ -36,6 +38,29 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::delete('/{movementRequest}', [MovementRequestController::class, 'destroy'])->whereNumber('movementRequest')->middleware('throttle:movement-requests')->name('destroy');
         Route::post('/{movementRequest}/review', [MovementRequestReviewController::class, 'startReview'])->whereNumber('movementRequest')->name('review.start');
         Route::post('/{movementRequest}/decision', [MovementRequestReviewController::class, 'decide'])->whereNumber('movementRequest')->name('review.decide');
+    });
+
+    // Trips: route planner (Phase 5A-2, screen 8). trips.plan for planning; trips.publish for schedule/unschedule;
+    // trips.cancel for cancel (Revision 6). Publish/unpublish arrive in Phase 6.
+    Route::prefix('trips')->name('trips.')->group(function () {
+        Route::get('/', [TripPlanningController::class, 'index'])->name('index');
+        Route::post('/', [TripPlanningController::class, 'store'])->name('store');
+        Route::get('/{trip}', [TripPlanningController::class, 'show'])->whereNumber('trip')->name('show');
+        Route::post('/{trip}/stops', [TripPlanningController::class, 'storeStop'])->whereNumber('trip')->name('stops.store');
+        Route::put('/{trip}/stops/order', [TripPlanningController::class, 'reorderStops'])->whereNumber('trip')->name('stops.reorder');
+        Route::put('/{trip}/stops/{stop}', [TripPlanningController::class, 'updateStop'])->whereNumber(['trip', 'stop'])->name('stops.update');
+        Route::delete('/{trip}/stops/{stop}', [TripPlanningController::class, 'destroyStop'])->whereNumber(['trip', 'stop'])->name('stops.destroy');
+        Route::put('/{trip}/timetable', [TripPlanningController::class, 'timetable'])->whereNumber('trip')->name('timetable');
+        Route::put('/{trip}/seats', [TripPlanningController::class, 'seats'])->whereNumber('trip')->name('seats');
+        Route::put('/{trip}/assignment', [TripPlanningController::class, 'assign'])->whereNumber('trip')->name('assign');
+        Route::post('/{trip}/pair', [TripPlanningController::class, 'pair'])->whereNumber('trip')->name('pair');
+        Route::delete('/{trip}/pair', [TripPlanningController::class, 'unpair'])->whereNumber('trip')->name('unpair');
+        Route::post('/{trip}/allocations', [TripPlanningController::class, 'allocate'])->whereNumber('trip')->name('allocations.store');
+        Route::post('/{trip}/allocations/{booking}/release', [TripPlanningController::class, 'deallocate'])->whereNumber(['trip', 'booking'])->name('allocations.release');
+        Route::post('/{trip}/allocations/{booking}/move', [TripPlanningController::class, 'reallocate'])->whereNumber(['trip', 'booking'])->name('allocations.move');
+        Route::post('/{trip}/schedule', [TripPublicationController::class, 'schedule'])->whereNumber('trip')->name('schedule');
+        Route::post('/{trip}/unschedule', [TripPublicationController::class, 'unschedule'])->whereNumber('trip')->name('unschedule');
+        Route::post('/{trip}/cancel', [TripPublicationController::class, 'cancel'])->whereNumber('trip')->name('cancel');
     });
 
     Route::prefix('vehicle-types')->name('vehicle-types.')->group(function () {

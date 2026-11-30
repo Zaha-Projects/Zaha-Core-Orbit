@@ -27,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Phase 5 trip transitions: draft → scheduled, scheduled → draft, draft/scheduled → cancelled (Revision 6).
  * Any edit of a scheduled trip must leave it valid (§15.3); otherwise it is refused and nothing changes.
- * Authorization is done by the caller (TripPolicy). Notifications arrive in 5A-2.
+ * Authorization is done by the caller (TripPolicy). Notifications (§15.5, Revision 7) are written inside the same
+ * transaction, so a refused change sends nothing; an edit that changes nothing sends nothing.
  */
 class TripSchedulingService
 {
@@ -35,6 +36,7 @@ class TripSchedulingService
         private SeatCapacityService $seats,
         private MovementAvailabilityService $availability,
         private MovementRequestWorkflow $workflow,
+        private MovementNotifier $notifier,
     ) {
     }
 
@@ -79,6 +81,7 @@ class TripSchedulingService
     {
         return MovementTransaction::run(function () use ($trip, $actor, $data, $position) {
             $trip = $this->lockForEdit($trip);
+            $before = $this->stopFingerprint($trip);
             $count = $trip->stops()->count();
             $position = $position === null ? $count + 1 : max(1, min($position, $count + 1));
 
@@ -99,6 +102,7 @@ class TripSchedulingService
             $this->retime($trip);
             $this->assertStillValidIfScheduled($trip);
             MovementAudit::record('trip.stop_added', $trip, null, ['stop_id' => $stop->id, 'sequence' => $stop->sequence, 'name' => $stop->name], $actor->id);
+            $this->notifyIfRescheduled($trip, $actor, $before);
 
             return $stop->fresh();
         });
@@ -109,6 +113,7 @@ class TripSchedulingService
     {
         return MovementTransaction::run(function () use ($trip, $stop, $actor, $data) {
             $trip = $this->lockForEdit($trip);
+            $fingerprint = $this->stopFingerprint($trip);
             $stop = $this->stopOf($trip, $stop->id);
             $before = $stop->only(['name', 'address', 'maps_url', 'allows_pickup', 'allows_drop_off', 'running_seconds_from_previous', 'distance_m_from_previous']);
 
@@ -136,6 +141,7 @@ class TripSchedulingService
             if ($new) {
                 MovementAudit::record('trip.stop_updated', $trip, ['stop_id' => $stop->id] + $old, ['stop_id' => $stop->id] + $new, $actor->id);
             }
+            $this->notifyIfRescheduled($trip, $actor, $fingerprint);
 
             return $stop->fresh();
         });
@@ -146,6 +152,7 @@ class TripSchedulingService
     {
         MovementTransaction::run(function () use ($trip, $stop, $actor) {
             $trip = $this->lockForEdit($trip);
+            $before = $this->stopFingerprint($trip);
             $stop = $this->stopOf($trip, $stop->id);
             if (Booking::query()->where('pickup_stop_id', $stop->id)->orWhere('dropoff_stop_id', $stop->id)->exists()) {
                 throw new IllegalMovementTransition(__('movement.trips.errors.stop_referenced'));
@@ -169,6 +176,7 @@ class TripSchedulingService
             $this->retime($trip);
             $this->assertStillValidIfScheduled($trip);
             MovementAudit::record('trip.stop_removed', $trip, $snapshot, null, $actor->id);
+            $this->notifyIfRescheduled($trip, $actor, $before);
         });
     }
 
@@ -227,6 +235,7 @@ class TripSchedulingService
     {
         return MovementTransaction::run(function () use ($trip, $actor, $runningMinutes, $dwellMinutes, $anchor) {
             $trip = $this->lockForEdit($trip);
+            $fingerprint = $this->stopFingerprint($trip);
             $stops = $trip->stops()->get();
             if ($stops->count() < 2) {
                 throw new IllegalMovementTransition(__('movement.trips.errors.two_stops'));
@@ -259,6 +268,7 @@ class TripSchedulingService
             $this->applyTimes($trip, $stops, $dwells, $offsets, $departure);
             $this->assertStillValidIfScheduled($trip);
             MovementAudit::record('trip.timetable_set', $trip, $this->timesForAudit($before), $this->timesForAudit($trip->only(['planned_departure_at', 'planned_arrival_at'])), $actor->id);
+            $this->notifyIfRescheduled($trip, $actor, $fingerprint);
 
             return $trip->fresh();
         });
@@ -332,6 +342,7 @@ class TripSchedulingService
             }
 
             $before = $trip->only(['vehicle_id', 'driver_id', 'seat_capacity', 'status']);
+            $driversBefore = [$trip->id => $trip->driver_id] + ($pair ? [$pair->id => $pair->driver_id] : []);
             $trip->update(['vehicle_id' => $vehicleId, 'driver_id' => $driverId, 'seat_capacity' => $seats]);
 
             // §13.7: a resource that waits between paired legs must be the same on both legs.
@@ -357,6 +368,9 @@ class TripSchedulingService
 
             $this->auditAssignment($trip, $before, $actor);
             $this->workflow->refreshFulfilmentForLegs($legs->keys());
+            foreach (array_filter([$trip, $pair]) as $leg) {
+                $this->notifier->driverChanged($leg->fresh(), $actor, $driversBefore[$leg->id] ?? null, $leg->driver_id);
+            }
 
             return $trip->fresh();
         });
@@ -429,6 +443,7 @@ class TripSchedulingService
             $trip->update(['status' => Trip::STATUS_SCHEDULED]);
             MovementAudit::record('trip.scheduled', $trip, ['status' => Trip::STATUS_DRAFT], ['status' => Trip::STATUS_SCHEDULED], $actor->id);
             $this->workflow->refreshFulfilmentForLegs($legs->keys());
+            $this->notifier->tripScheduled($trip, $actor);
 
             return $trip;
         });
@@ -462,7 +477,8 @@ class TripSchedulingService
             $this->guardTransition($trip, Trip::STATUS_CANCELLED);
 
             $from = $trip->status;
-            foreach (Booking::query()->where('movement_trip_id', $trip->id)->whereIn('status', Booking::ACTIVE_STATUSES)->get() as $booking) {
+            $active = Booking::query()->where('movement_trip_id', $trip->id)->whereIn('status', Booking::ACTIVE_STATUSES)->get();
+            foreach ($active as $booking) {
                 $this->cancelBooking($booking, $actor, $reason);
             }
             if ($pair) {
@@ -471,6 +487,7 @@ class TripSchedulingService
             $trip->update(['status' => Trip::STATUS_CANCELLED, 'cancelled_at' => now(), 'cancelled_by' => $actor->id, 'cancellation_reason' => $reason]);
             MovementAudit::record('trip.cancelled', $trip, ['status' => $from], ['status' => Trip::STATUS_CANCELLED, 'comment' => $reason], $actor->id);
             $this->workflow->refreshFulfilmentForLegs($legs->keys());
+            $this->notifier->tripCancelled($trip, $actor, $active);
 
             return $trip;
         });
@@ -837,6 +854,23 @@ class TripSchedulingService
         }
         if ((int) $before['seat_capacity'] !== (int) $trip->seat_capacity) {
             MovementAudit::record('trip.seat_capacity_changed', $trip, ['seat_capacity' => $before['seat_capacity']], ['seat_capacity' => $trip->seat_capacity], $actor->id);
+        }
+    }
+
+    /** What a rescheduled notice is about (Revision 7): the stops' identity, order, name, address and planned times. */
+    private function stopFingerprint(Trip $trip): array
+    {
+        return TripStop::query()->where('movement_trip_id', $trip->id)->orderBy('sequence')->get()
+            ->map(fn (TripStop $s) => [$s->id, $s->sequence, $s->name, $s->address, $s->planned_arrival_at?->getTimestamp(), $s->planned_departure_at?->getTimestamp()])
+            ->all();
+    }
+
+    /** §15.3: a time or stop change on a scheduled trip informs the active bookers and the driver. */
+    private function notifyIfRescheduled(Trip $trip, User $actor, array $before): void
+    {
+        $trip = $trip->fresh();
+        if ($trip->status === Trip::STATUS_SCHEDULED && $this->stopFingerprint($trip) !== $before) {
+            $this->notifier->tripRescheduled($trip, $actor);
         }
     }
 

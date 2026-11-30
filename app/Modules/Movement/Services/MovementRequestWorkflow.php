@@ -204,8 +204,8 @@ class MovementRequestWorkflow
      * affect it (request status, request bookings, serving-trip status). The caller holds the request's leg locks,
      * so the sums read here are current.
      *
-     * A drop to a lower progress value records fulfilment_dropped_at; reaching scheduled (or completed) clears it.
-     * (Notifying the managers of a drop arrives with the 5A-2 notifications.)
+     * A drop to a lower progress value records fulfilment_dropped_at and notifies the managers (§15.2, Revision 7);
+     * reaching scheduled (or completed) clears it.
      */
     public function refreshFulfilment(MovementRequest $request): void
     {
@@ -230,6 +230,10 @@ class MovementRequestWorkflow
         }
 
         $request->forceFill($changes)->save();
+
+        if (isset($changes['fulfilment_dropped_at'])) {
+            $this->notifier->fulfilmentDropped($request);
+        }
     }
 
     /** Refresh every request that owns one of these legs (trip-side changes, §8.5). */

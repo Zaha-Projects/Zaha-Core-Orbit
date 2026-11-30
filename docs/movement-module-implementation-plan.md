@@ -146,6 +146,23 @@
 >    - a pair of draft trips reserves nothing; the reservation starts once a leg is scheduled (§13.7);
 >    - request cancellation skips bookings on trips that already ended (completed, cancelled, merged);
 >    - the managers' "fulfilment dropped" notification moves to 5A-2.
+>
+> **Revision 7 (2026-11-30), recorded before 5A-2 coding.** Items 1–4 were approved by the owner on 2026-11-30. Items 5–6 fill gaps the plan leaves open and are **proposed, awaiting owner confirmation**.
+> 1. **Notification links per recipient** (§15.5; Approved). In Phase 5 the only trip page is the manager planner, so:
+>    - users who may open the planner (`TripPolicy::view`) get `movement.trips.show`;
+>    - request owners get their request page, `movement.requests.show`;
+>    - drivers get no link until a driver page exists (screen 14).
+> 2. **Trip cancelled recipients** (Approved): §15.3 applies, which is a superset of §15.5: active bookers, the driver, request owners **and managers**. The §15.5 row is updated.
+> 3. **`movement.trip.driver_changed`** (Approved) fires on every driver change of a `draft` or `scheduled` trip (assign, replace, remove), to the new and the previous driver. An edit that keeps the same driver sends nothing.
+> 4. **Vehicle-type change notice to bookers** (§15.3 "vehicle/driver change" row; Approved): **deferred, not dropped**. A later revision assigns its phase.
+> 5. **Fulfilment drop notice** (PROPOSED):
+>    - type `movement.request.fulfilment_dropped` (new §15.5 row);
+>    - recipients: managers; link `movement.requests.show`;
+>    - sent in the transaction that records `fulfilment_dropped_at`, so a refused change sends nothing.
+> 6. **Trigger details** (PROPOSED):
+>    - `movement.trip.rescheduled` fires when a `scheduled` trip's planned times or its stops (set, order, name, address) change. Pickup/drop-off flag changes and edits of draft trips send nothing; draft trips are announced by `movement.trip.scheduled`.
+>    - The user who performs an action is never notified of it.
+>    - Every trip notification is written inside the operation's transaction, so a refused or rolled-back edit sends nothing.
 
 ## Labels
 
@@ -1390,8 +1407,9 @@ Recipients called "managers" are resolved by `MovementNotifier` as active users 
 | Booking cancelled by manager | booker | `movement.booking.cancelled` |
 | Trips merged / reverted | bookers moved, drivers of source and target, request owners | `movement.trip.merged` |
 | Trip rescheduled (time or stops) | active bookers, driver | `movement.trip.rescheduled` |
-| Trip cancelled | active bookers, driver, request owners | `movement.trip.cancelled` |
-| Driver assigned / changed | new driver, previous driver | `movement.trip.driver_changed` |
+| Trip cancelled | active bookers, driver, request owners, managers (Revision 7) | `movement.trip.cancelled` |
+| Driver assigned / changed | new driver, previous driver; draft or scheduled trips (Revision 7) | `movement.trip.driver_changed` |
+| Request fulfilment dropped (Revision 7, PROPOSED) | managers | `movement.request.fulfilment_dropped` |
 | Licence expiring in 30 days (optional scheduled command) | managers | `movement.driver.licence_expiring` |
 
 - Email or SMS is **out of scope** (no existing channel); DECISION REQUIRED D15.
