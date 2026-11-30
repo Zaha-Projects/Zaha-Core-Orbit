@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * Plan §7.3 / §13.2–13.3. Not to be confused with the legacy App\Models\Driver (retired in Phase 5).
+ * Plan §7.3 / §13.2–13.3. Not to be confused with the legacy `drivers` table (dropped in Phase 5B).
  * Personal data (name, phone, licence) is manager-only (D7, movement.drivers.view_details).
  */
 class Driver extends Model

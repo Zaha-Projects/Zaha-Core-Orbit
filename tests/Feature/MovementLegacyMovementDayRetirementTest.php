@@ -6,8 +6,8 @@ use Tests\TestCase;
 
 /**
  * Movement Phase 5A: legacy C (driver daily movements: movement_days and the old movement_trips) is retired
- * (plan §18.3, Revision 6). The old vehicles/drivers screens and the transport-officer dashboard stay until 5B.
- * DB-free on purpose.
+ * (plan §18.3, Revision 6). The old vehicles/drivers screens and the transport-officer dashboard followed in 5B
+ * (MovementLegacyFleetMasterRetirementTest). DB-free on purpose.
  */
 class MovementLegacyMovementDayRetirementTest extends TestCase
 {
@@ -43,22 +43,21 @@ class MovementLegacyMovementDayRetirementTest extends TestCase
 
         foreach (['ar', 'en'] as $locale) {
             $lang = require resource_path("lang/{$locale}/app.php");
-            $this->assertArrayNotHasKey('movements', $lang['roles']['transport'], "{$locale}: roles.transport.movements must be removed.");
-            $this->assertArrayHasKey('vehicles', $lang['roles']['transport'], 'The old-master lang stays until 5B.');
-            $this->assertArrayHasKey('drivers', $lang['roles']['transport']);
+            // The whole roles.transport group is gone since 5B (its last children were vehicles and drivers).
+            $this->assertArrayNotHasKey('movements', $lang['roles']['transport'] ?? [], "{$locale}: roles.transport.movements must be removed.");
         }
 
-        $this->assertStringNotContainsString('function movementDays(', file_get_contents(app_path('Models/Driver.php')));
-        $this->assertStringNotContainsString('function movementTrips(', file_get_contents(app_path('Models/Vehicle.php')));
+        // The old master models that held the C relations are deleted since 5B.
+        $this->assertFileDoesNotExist(app_path('Models/Driver.php'));
+        $this->assertFileDoesNotExist(app_path('Models/Vehicle.php'));
     }
 
     public function test_navigation_no_longer_links_to_c(): void
     {
         $this->assertStringNotContainsString('role.transport.movements', file_get_contents(resource_path('views/layouts/app.blade.php')));
 
-        $dashboard = file_get_contents(resource_path('views/roles/transport_officer/dashboard.blade.php'));
-        $this->assertStringNotContainsString('role.transport.movements', $dashboard);
-        $this->assertStringContainsString('role.transport.vehicles.index', $dashboard, 'The officer dashboard stays until 5B.');
+        // The officer dashboard that carried the C card is deleted since 5B.
+        $this->assertFalse(view()->exists('roles.transport_officer.dashboard'));
     }
 
     public function test_no_code_references_c_any_more(): void
@@ -75,20 +74,5 @@ class MovementLegacyMovementDayRetirementTest extends TestCase
         }
 
         $this->assertSame([], $hits);
-    }
-
-    /** @dataProvider keptRouteNames */
-    public function test_old_master_routes_remain_until_5b(string $name): void
-    {
-        $this->assertNotNull(app('router')->getRoutes()->getByName($name), "Route [{$name}] must remain until 5B.");
-    }
-
-    public function keptRouteNames(): array
-    {
-        return array_map(fn (string $name) => [$name], [
-            'role.transport.vehicles.index',
-            'role.transport.drivers.index',
-            'role.transport_officer.dashboard',
-        ]);
     }
 }

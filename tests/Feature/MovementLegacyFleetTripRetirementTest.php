@@ -7,8 +7,8 @@ use Tests\TestCase;
 
 /**
  * Movement Phase 1: the never-used legacy A fleet-trip subsystem (trips, trip_segments, trip_rounds)
- * is fully retired, while legacy B (transport requests) and C (movement days) stay untouched until
- * their own phases. DB-free on purpose (see docs/movement-module-implementation-plan.md §3).
+ * is fully retired. B, C and the old masters followed in their own phases (4B, 5A, 5B); only the 4B
+ * request redirects remain, until Phase 12 (D23). DB-free on purpose (see docs/movement-module-implementation-plan.md §3).
  */
 class MovementLegacyFleetTripRetirementTest extends TestCase
 {
@@ -52,24 +52,19 @@ class MovementLegacyFleetTripRetirementTest extends TestCase
     /**
      * @dataProvider untouchedRouteNames
      */
-    public function test_legacy_b_and_c_routes_remain_until_their_own_phases(string $name): void
+    public function test_legacy_b_redirect_routes_remain_until_phase_12(string $name): void
     {
-        // B route names now resolve as redirects (Phase 4B); C is retired in Phase 5A; the old masters remain until 5B.
-        $this->assertLegacyRouteExists($name);
-    }
-
-    private function assertLegacyRouteExists(string $name): void
-    {
-        $this->assertNotNull(app('router')->getRoutes()->getByName($name), "Route [{$name}] must not be retired in Phase 1.");
+        // B route names resolve as redirects (Phase 4B) until Phase 12 (D23). C was retired in 5A and the old
+        // masters with the officer dashboard in 5B; see MovementLegacyFleetMasterRetirementTest.
+        $this->assertNotNull(app('router')->getRoutes()->getByName($name), "Route [{$name}] must stay until Phase 12.");
     }
 
     public function untouchedRouteNames(): array
     {
         return array_map(fn (string $name) => [$name], [
-            // C (role.transport.movements.*) is retired in Phase 5A; see MovementLegacyMovementDayRetirementTest.
-            'role.transport.vehicles.index',
-            'role.transport.drivers.index',
-            'role.transport_officer.dashboard',
+            'role.transport.requests.index',
+            'role.transport.requests.process',
+            'role.transport.requests.feedback',
         ]);
     }
 
@@ -93,8 +88,9 @@ class MovementLegacyFleetTripRetirementTest extends TestCase
         // Inspect source rather than loading the models, so this check does not depend on the
         // optional runtime packages (e.g. Spatie) that User pulls in.
         $this->assertStringNotContainsString('function tripsCreated(', file_get_contents(app_path('Models/User.php')));
-        $this->assertStringNotContainsString('function trips(', file_get_contents(app_path('Models/Vehicle.php')));
-        $this->assertStringNotContainsString('function trips(', file_get_contents(app_path('Models/Driver.php')));
+        // The old masters themselves are gone since 5B.
+        $this->assertFileDoesNotExist(app_path('Models/Vehicle.php'));
+        $this->assertFileDoesNotExist(app_path('Models/Driver.php'));
 
         foreach (['app', 'routes', 'config', 'database/seeders'] as $directory) {
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(base_path($directory), \FilesystemIterator::SKIP_DOTS)) as $file) {

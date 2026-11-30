@@ -1181,70 +1181,6 @@ return [
                 'updated' => 'Approval updated for request :request.',
             ],
         ],
-        'transport' => [
-            'vehicles' => [
-                'title' => 'Vehicles',
-                'subtitle' => 'Register and track fleet status.',
-                'create_title' => 'Add vehicle',
-                'edit_title' => 'Edit vehicle',
-                'list_title' => 'Vehicles list',
-                'fields' => [
-                    'plate_no' => 'Plate number',
-                    'vehicle_no' => 'Vehicle number',
-                    'status' => 'Status',
-                    'branch' => 'Branch',
-                    'branch_placeholder' => 'Select branch',
-                ],
-                'statuses' => [
-                    'available' => 'Available',
-                    'in_service' => 'In service',
-                    'maintenance' => 'Maintenance',
-                ],
-                'table' => [
-                    'vehicle' => 'Vehicle',
-                    'status' => 'Status',
-                    'branch' => 'Branch',
-                    'actions' => 'Actions',
-                    'empty' => 'No vehicles registered.',
-                ],
-                'actions' => [
-                    'create' => 'Create vehicle',
-                    'edit' => 'Edit',
-                    'save' => 'Save changes',
-                ],
-                'created' => 'Vehicle added.',
-                'updated' => 'Vehicle updated: :vehicle.',
-            ],
-            'drivers' => [
-                'title' => 'Drivers',
-                'subtitle' => 'Register drivers and manage availability.',
-                'create_title' => 'Add driver',
-                'edit_title' => 'Edit driver',
-                'list_title' => 'Drivers list',
-                'fields' => [
-                    'name' => 'Name',
-                    'phone' => 'Phone',
-                    'status' => 'Status',
-                ],
-                'statuses' => [
-                    'active' => 'Active',
-                    'inactive' => 'Inactive',
-                ],
-                'table' => [
-                    'name' => 'Driver',
-                    'status' => 'Status',
-                    'actions' => 'Actions',
-                    'empty' => 'No drivers registered.',
-                ],
-                'actions' => [
-                    'create' => 'Create driver',
-                    'edit' => 'Edit',
-                    'save' => 'Save changes',
-                ],
-                'created' => 'Driver added.',
-                'updated' => 'Driver updated: :driver.',
-            ],
-        ],
         'reports' => [
             'title' => 'Operational reports',
             'subtitle' => 'Operational finance, maintenance and transport reports.',
@@ -1367,20 +1303,6 @@ return [
                 'closures' => [
                     'title' => 'Closure approvals',
                     'description' => 'Track approvals until closure.',
-                ],
-            ],
-        ],
-        'transport_officer' => [
-            'title' => 'Transport Dashboard',
-            'subtitle' => 'Manage vehicles, drivers, and trip schedules.',
-            'actions' => [
-                'fleet' => [
-                    'title' => 'Vehicles and drivers',
-                    'description' => 'Monitor fleet readiness and driver status.',
-                ],
-                'reports' => [
-                    'title' => 'Transport reports',
-                    'description' => 'View trip summaries by date and branch.',
                 ],
             ],
         ],

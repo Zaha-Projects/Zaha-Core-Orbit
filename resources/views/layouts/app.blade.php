@@ -60,10 +60,6 @@
         || $user->canAny(['users.view', 'roles.view', 'workflows.manage', 'branches.manage'])
     );
     $canAccessMaintenanceSidebar = $user && ($user->hasRole('maintenance_officer') || request()->routeIs('role.maintenance.*'));
-    $canAccessTransportSidebar = $user && (
-        $user->hasAnyRole(['transport_officer', 'movement_manager', 'movement_editor', 'movement_viewer', 'super_admin'])
-        || request()->routeIs('role.transport.*')
-    );
     // Phase 2: only operational reports remain here; the KPI section arrives in Phase 3.
     $canAccessReportPages = $user && (
         $user->hasAnyRole(['reports_viewer', 'followup_officer', 'super_admin'])
@@ -234,10 +230,6 @@
 
             @include('layouts.app.partials.movement-navigation')
 
-            @if ($canAccessTransportSidebar)
-                <li class="side-item {{ request()->routeIs('role.transport.vehicles.*') ? 'selected' : '' }}"><a href="{{ route('role.transport.vehicles.index') }}"><i class="fas fa-truck"></i><span>{{ __('app.roles.transport.vehicles.title') }}</span></a></li>
-                <li class="side-item {{ request()->routeIs('role.transport.drivers.*') ? 'selected' : '' }}"><a href="{{ route('role.transport.drivers.index') }}"><i class="fas fa-id-card"></i><span>{{ __('app.roles.transport.drivers.title') }}</span></a></li>
-            @endif
 
             @if ($canAccessKpiSection)
                 @include('layouts.app.partials.kpi-navigation', ['showOperationalReports' => $canAccessReportPages && ! $isRelationsManagerSidebar])

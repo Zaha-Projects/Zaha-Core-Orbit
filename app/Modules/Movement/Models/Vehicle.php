@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * Plan §7.2 / §13.1. Not to be confused with the legacy App\Models\Vehicle (retired in Phase 5).
+ * Plan §7.2 / §13.1. Not to be confused with the legacy `vehicles` table (dropped in Phase 5B).
  * Manager-only data: fleet_number, plate_number and per-vehicle status are never shown to ordinary users (D7).
  */
 class Vehicle extends Model

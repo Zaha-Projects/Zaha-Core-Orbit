@@ -167,6 +167,12 @@
 >    - the review-queue filter "approved requests needing re-planning" (§8.5), with a badge on the request status;
 >    - the notice to the drivers of affected trips when a request is cancelled (§8.4, §15.5 `movement.request.cancelled`);
 >    - drag to reorder stops (§9.1 step 2), next to the up/down buttons.
+>
+> **Revision 8 (2026-11-30), owner-approved, recorded with 5B:**
+> 1. **D1 confirmed** by the owner on 2026-11-30: the legacy import is **not needed** (no reason was stated). `movement:import-legacy-fleet` is deleted in 5B; the 5B pre-flight no longer waits for an import.
+> 2. **Redirect target** (§18.3): `/dashboard/transport*` redirects to `/dashboard/movement`. That URL had no route, so 5B adds `movement.home` at `/dashboard/movement`, which redirects to the fleet overview (`movement.fleet.overview`) until the Overview (screen 1, Phase 7) replaces it. The 4B request redirects keep their own target and route names until Phase 12 (D23).
+> 3. **Old-masters drop** (`2026_11_30_000100_drop_legacy_vehicle_driver_tables`, category 4, the last Phase 5 migration). Besides the §18.1 row guard and flag, it refuses on MySQL while any other table still has a foreign key to `vehicles` or `drivers`, and it names those keys. `down()` recreates the empty 2024 structure only.
+> 4. The admin overview `vehicles` count reads `App\Modules\Movement\Models\Vehicle` (Revision 6 item 7). That overview is not cached; only the relations report is, so no cache refresh is needed for this count.
 >    - Every trip notification is written inside the operation's transaction, so a refused or rolled-back edit sends nothing.
 
 ## Labels

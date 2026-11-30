@@ -20,6 +20,10 @@ use App\Modules\Movement\Http\Controllers\Trips\TripPublicationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('dashboard/movement')->name('movement.')->group(function () {
+    // Module entry (5B, Revision 8): the target of the /dashboard/transport* redirects. It opens the fleet
+    // overview until screen 1 (Overview, Phase 7) exists.
+    Route::redirect('/', '/dashboard/movement/fleet-overview')->name('home');
+
     // Public (every authenticated user): aggregates only (D7).
     Route::get('/fleet-overview', [MovementDashboardController::class, 'fleet'])->name('fleet.overview');
     Route::get('/availability/summary', [AvailabilityController::class, 'summary'])->name('availability.summary');

@@ -23,7 +23,6 @@ use App\Modules\Events\Http\Controllers\Admin\MobilizationMethodController;
 use App\Modules\Events\Http\Controllers\Admin\RamadanDashboardSettingController;
 use App\Http\Controllers\Roles\SuperAdmin\EvaluationAssignmentsController as SuperAdminEvaluationAssignmentsController;
 use App\Http\Controllers\Web\Access\BranchesController as SuperAdminBranchesManagementController;
-use App\Http\Controllers\Roles\TransportOfficer\DashboardController as TransportOfficerDashboardController;
 use App\Http\Controllers\Web\Agenda\AgendaEventsController as RelationsAgendaEventsController;
 use App\Http\Controllers\Web\Agenda\AgendaApprovalsController as RelationsAgendaApprovalsController;
 use App\Modules\Events\Http\Controllers\MonthlyActivities\MonthlyActivitiesBrowseController;
@@ -52,8 +51,6 @@ use App\Http\Controllers\Web\Maintenance\MaintenanceRequestsController as Mainte
 use App\Http\Controllers\Roles\Maintenance\MaintenanceWorkDetailsController as MaintenanceWorkDetailsController;
 use App\Http\Controllers\Roles\Maintenance\MaintenanceAttachmentsController as MaintenanceAttachmentsController;
 use App\Http\Controllers\Web\Maintenance\MaintenanceApprovalsController as MaintenanceApprovalsController;
-use App\Http\Controllers\Web\Transport\VehiclesController as TransportVehiclesController;
-use App\Http\Controllers\Web\Transport\DriversController as TransportDriversController;
 use App\Http\Controllers\Web\Reports\ReportsController as ReportsController;
 use App\Http\Controllers\Web\Reports\FinanceReportsController as FinanceReportsController;
 use App\Http\Controllers\Web\Reports\MaintenanceReportsController as MaintenanceReportsController;
@@ -382,22 +379,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/maintenance/approvals', [MaintenanceApprovalsController::class, 'index'])->middleware('role:maintenance_officer')->name('role.maintenance.approvals.index');
     Route::put('/dashboard/maintenance/approvals/{maintenanceRequest}', [MaintenanceApprovalsController::class, 'update'])->middleware('role:maintenance_officer')->name('role.maintenance.approvals.update');
     Route::get('/dashboard/maintenance', [MaintenanceOfficerDashboardController::class, 'index'])->middleware('role:maintenance_officer')->name('role.maintenance_officer.dashboard');
-    Route::get('/dashboard/transport/vehicles', [TransportVehiclesController::class, 'index'])->middleware('role:transport_officer')->name('role.transport.vehicles.index');
-    Route::get('/dashboard/transport/vehicles/create', [TransportVehiclesController::class, 'create'])->middleware('role:transport_officer')->name('role.transport.vehicles.create');
-    Route::post('/dashboard/transport/vehicles', [TransportVehiclesController::class, 'store'])->middleware('role:transport_officer')->name('role.transport.vehicles.store');
-    Route::get('/dashboard/transport/vehicles/{vehicle}/edit', [TransportVehiclesController::class, 'edit'])->middleware('role:transport_officer')->name('role.transport.vehicles.edit');
-    Route::put('/dashboard/transport/vehicles/{vehicle}', [TransportVehiclesController::class, 'update'])->middleware('role:transport_officer')->name('role.transport.vehicles.update');
-    Route::get('/dashboard/transport/drivers', [TransportDriversController::class, 'index'])->middleware('role:transport_officer')->name('role.transport.drivers.index');
-    Route::get('/dashboard/transport/drivers/create', [TransportDriversController::class, 'create'])->middleware('role:transport_officer')->name('role.transport.drivers.create');
-    Route::post('/dashboard/transport/drivers', [TransportDriversController::class, 'store'])->middleware('role:transport_officer')->name('role.transport.drivers.store');
-    Route::get('/dashboard/transport/drivers/{driver}/edit', [TransportDriversController::class, 'edit'])->middleware('role:transport_officer')->name('role.transport.drivers.edit');
-    Route::put('/dashboard/transport/drivers/{driver}', [TransportDriversController::class, 'update'])->middleware('role:transport_officer')->name('role.transport.drivers.update');
     // Legacy B retired (Movement Phase 4B, plan §18.3): old URLs and route names redirect to the new
     // request workflow for one release, so stored links and notifications keep resolving.
     Route::redirect('/dashboard/transport/requests', '/dashboard/movement/requests')->name('role.transport.requests.index');
     Route::redirect('/dashboard/transport/requests/{transportRequest}/process', '/dashboard/movement/requests')->name('role.transport.requests.process');
     Route::redirect('/dashboard/transport/requests/{transportRequest}/feedback', '/dashboard/movement/requests')->name('role.transport.requests.feedback');
-    Route::get('/dashboard/transport', [TransportOfficerDashboardController::class, 'index'])->middleware('role:transport_officer')->name('role.transport_officer.dashboard');
+    // Old masters and the transport-officer dashboard retired (Movement Phase 5B, plan §18.3): every other
+    // /dashboard/transport* URL redirects to the Movement module for one release. Registered after the 4B
+    // request redirects above, which keep their own targets and route names.
+    Route::redirect('/dashboard/transport', '/dashboard/movement');
+    Route::redirect('/dashboard/transport/{legacyPath}', '/dashboard/movement')->where('legacyPath', '.*');
     // KPI Guide (Phase 6): definitions only, no data → authenticated users.
     Route::get('/dashboard/kpi/guide', [KpiGuideController::class, 'index'])->name('kpi.guide');
     // KPI section (Phases 3–6). Branch scope is enforced by App\Services\Kpi\KpiScope.

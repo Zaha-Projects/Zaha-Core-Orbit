@@ -27,17 +27,12 @@ class MovementLegacyTransportRequestRetirementTest extends TestCase
 
         foreach (['ar', 'en'] as $locale) {
             $lang = require resource_path("lang/{$locale}/app.php");
-            $this->assertArrayNotHasKey('requests', $lang['roles']['transport'], "{$locale}: roles.transport.requests must be removed.");
-            $this->assertArrayNotHasKey('transport_requests', $lang['roles']['transport_officer']['actions']);
-            // The old masters keep their lang until 5B (C's lang went in 5A).
-            $this->assertArrayHasKey('vehicles', $lang['roles']['transport']);
-            $this->assertArrayHasKey('fleet', $lang['roles']['transport_officer']['actions']);
+            $this->assertArrayNotHasKey('requests', $lang['roles']['transport'] ?? [], "{$locale}: roles.transport.requests must be removed.");
+            $this->assertArrayNotHasKey('transport_requests', $lang['roles']['transport_officer']['actions'] ?? []);
         }
 
-        $dashboard = file_get_contents(resource_path('views/roles/transport_officer/dashboard.blade.php'));
-        $this->assertStringNotContainsString('transport_requests', $dashboard);
-        $this->assertStringNotContainsString('role.transport.requests', $dashboard);
-        $this->assertStringContainsString('role.transport.vehicles.index', $dashboard, 'The officer dashboard stays until 5B, minus the B and C cards.');
+        // The officer dashboard that carried the B card is deleted since 5B (MovementLegacyFleetMasterRetirementTest).
+        $this->assertFalse(view()->exists('roles.transport_officer.dashboard'));
     }
 
     public function test_no_code_references_b_any_more(): void
@@ -54,21 +49,5 @@ class MovementLegacyTransportRequestRetirementTest extends TestCase
         }
 
         $this->assertSame([], $hits);
-    }
-
-    public function test_old_master_routes_are_unchanged(): void
-    {
-        // C's routes are retired in Phase 5A (MovementLegacyMovementDayRetirementTest); the old masters stay until 5B.
-        $expected = [
-            'role.transport.vehicles.index' => 'VehiclesController@index',
-            'role.transport.drivers.index' => 'DriversController@index',
-            'role.transport_officer.dashboard' => 'DashboardController@index',
-        ];
-
-        foreach ($expected as $name => $action) {
-            $route = app('router')->getRoutes()->getByName($name);
-            $this->assertNotNull($route, "Route [{$name}] must remain until Phase 5B.");
-            $this->assertStringEndsWith($action, $route->getActionName());
-        }
     }
 }

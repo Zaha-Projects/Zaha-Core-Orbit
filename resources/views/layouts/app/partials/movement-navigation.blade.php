@@ -1,7 +1,7 @@
 {{--
     Movement navigation group (plan §16, Revision 4). Shows only the items that exist in the current
-    phase, each gated by its permission/policy. "Trips" needs movement.trips.plan (§16, 5A-2). The legacy
-    vehicles/drivers items stay until 5B (Revision 6).
+    phase, each gated by its permission/policy. "Trips" needs movement.trips.plan (§16, 5A-2). Since 5B this
+    group is the only transport navigation: the legacy vehicles/drivers items and their sidebar flag are gone (§16).
 --}}
 @php
     $movementUser = auth()->user();
