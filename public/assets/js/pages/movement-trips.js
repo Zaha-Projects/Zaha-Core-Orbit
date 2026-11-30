@@ -1,4 +1,4 @@
-/* Movement route planner (Phase 5A-2, screen 8): stop reordering, the timetable anchor, saved-place toggle,
+/* Movement route planner (Phase 5, screen 8): stop reordering (drag or buttons), the timetable anchor, saved-place toggle,
    re-allocation stop filtering and confirmations. Served through AssetVersion; no build step. */
 (function () {
     'use strict';
@@ -28,6 +28,36 @@
             });
             reorderForm.classList.remove('d-none');
         };
+        // Drag to reorder (§9.1 step 2); the buttons remain for keyboard and touch users.
+        var dragged = null;
+        list.addEventListener('dragstart', function (event) {
+            dragged = event.target.closest('[data-stop-id]');
+            if (dragged && event.dataTransfer) {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', dragged.getAttribute('data-stop-id'));
+            }
+        });
+        list.addEventListener('dragover', function (event) {
+            var target = event.target.closest('[data-stop-id]');
+            if (!dragged || !target || target === dragged) {
+                return;
+            }
+            event.preventDefault();
+            var box = target.getBoundingClientRect();
+            var after = event.clientY > box.top + box.height / 2;
+            list.insertBefore(dragged, after ? target.nextElementSibling : target);
+        });
+        list.addEventListener('drop', function (event) {
+            if (dragged) {
+                event.preventDefault();
+            }
+        });
+        list.addEventListener('dragend', function () {
+            if (dragged) {
+                dragged = null;
+                sync();
+            }
+        });
         list.addEventListener('click', function (event) {
             var button = event.target.closest('[data-stop-move]');
             if (!button) {

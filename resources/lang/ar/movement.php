@@ -161,6 +161,8 @@ return [
         'empty' => 'لا توجد مواقع محفوظة.',
     ],
     'requests' => [
+        'needs_replanning' => 'يحتاج إلى إعادة تخطيط',
+        'needs_replanning_filter' => 'الطلبات المعتمدة التي تحتاج إلى إعادة تخطيط',
         'title' => 'طلبات الحركة',
         'my_title' => 'طلباتي',
         'subtitle' => 'طلبات نقل الأشخاص ومتابعة قرارها.',
@@ -252,6 +254,7 @@ return [
         ],
     ],
     'trips' => [
+        'drag_hint' => 'اسحب لتغيير الترتيب',
         'title' => 'الرحلات',
         'subtitle' => 'خطّط الرحلات من الطلبات المعتمدة: المحطات والأوقات والمركبة والسائق والركاب المخصّصون.',
         'planner_subtitle' => 'مخطِّط المسار: المحطات والأوقات والتعيين وأحمال المقاطع والتعارضات.',
@@ -470,6 +473,7 @@ return [
         'request.deleted' => 'حذف المسودة',
     ],
     'notifications' => [
+        'request_cancelled_trip' => ['title' => 'أُزيل ركاب من رحلتك', 'message' => 'أُلغي طلب الحركة :request، ولم يعد ركابه مسافرين على الرحلة :reference (الانطلاق :departure).'],
         'fulfilment_dropped' => ['title' => 'طلب حركة يحتاج إلى إعادة تخطيط', 'message' => 'تراجع تخصيص أو جدولة طلب الحركة :reference ويحتاج إلى إعادة تخطيط.'],
         'trip_scheduled' => ['title' => 'جُدولت الرحلة', 'message' => 'جُدولت الرحلة :reference. موعد الانطلاق: :departure.'],
         'trip_rescheduled' => ['title' => 'تغيّرت الرحلة', 'message' => 'تغيّرت أوقات أو محطات الرحلة :reference. موعد الانطلاق: :departure.'],

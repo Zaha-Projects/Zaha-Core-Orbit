@@ -161,6 +161,8 @@ return [
         'empty' => 'No saved locations.',
     ],
     'requests' => [
+        'needs_replanning' => 'Needs re-planning',
+        'needs_replanning_filter' => 'Approved requests needing re-planning',
         'title' => 'Movement requests',
         'my_title' => 'My requests',
         'subtitle' => 'Requests to move people, and their decisions.',
@@ -252,6 +254,7 @@ return [
         ],
     ],
     'trips' => [
+        'drag_hint' => 'Drag to change the order',
         'title' => 'Trips',
         'subtitle' => 'Plan trips from approved requests: stops, times, vehicle and driver, and allocated passengers.',
         'planner_subtitle' => 'Route planner: stops, times, assignment, section loads and conflicts.',
@@ -470,6 +473,7 @@ return [
         'request.deleted' => 'Draft deleted',
     ],
     'notifications' => [
+        'request_cancelled_trip' => ['title' => 'Passengers removed from your trip', 'message' => 'Movement request :request was cancelled. Its passengers no longer travel on trip :reference (departure :departure).'],
         'fulfilment_dropped' => ['title' => 'Movement request needs re-planning', 'message' => 'The allocation or scheduling of movement request :reference dropped and needs re-planning.'],
         'trip_scheduled' => ['title' => 'Trip scheduled', 'message' => 'Trip :reference was scheduled. Departure: :departure.'],
         'trip_rescheduled' => ['title' => 'Trip changed', 'message' => 'The times or stops of trip :reference changed. Departure: :departure.'],

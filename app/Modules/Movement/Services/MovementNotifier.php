@@ -55,6 +55,19 @@ class MovementNotifier
         $this->send($recipients->reject(fn (User $user) => $user->id === $actor->id), 'movement.request.cancelled', 'cancelled', $request);
     }
 
+    /**
+     * §8.4, §15.5: a cancelled request released bookings on these trips, so their drivers are told (type
+     * movement.request.cancelled; drivers have no link, Revision 7). The request-side recipients are handled by requestCancelled().
+     *
+     * @param Collection<int, Trip> $trips non-terminal trips whose bookings of the request were cancelled
+     */
+    public function requestCancelledOnTrips(MovementRequest $request, User $actor, Collection $trips): void
+    {
+        foreach ($trips as $trip) {
+            $this->sendTrip($trip, $actor, 'movement.request.cancelled', 'request_cancelled_trip', $this->driverEntries($trip, $trip->driver_id), ['request' => $request->reference_no]);
+        }
+    }
+
     /** §8.5, §15.2: the request's fulfilment regressed and needs re-planning (Revision 7). */
     public function fulfilmentDropped(MovementRequest $request): void
     {
@@ -81,6 +94,16 @@ class MovementNotifier
             ...$this->bookingOwners($trip, $bookings),
             ...$this->driverEntries($trip, $trip->driver_id),
         ]);
+    }
+
+    /**
+     * A stop's pickup/drop-off flag changed on a scheduled trip (Revision 7 item 6): only the bookers whose active
+     * bookings board or alight at that stop; not the driver.
+     */
+    public function stopFlagsChanged(Trip $trip, int $stopId, User $actor): void
+    {
+        $bookings = $this->activeBookings($trip)->filter(fn (Booking $b) => (int) $b->pickup_stop_id === $stopId || (int) $b->dropoff_stop_id === $stopId);
+        $this->sendTrip($trip, $actor, 'movement.trip.rescheduled', 'trip_rescheduled', $this->bookingOwners($trip, $bookings));
     }
 
     /**

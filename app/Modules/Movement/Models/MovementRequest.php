@@ -5,6 +5,7 @@ namespace App\Modules\Movement\Models;
 use App\Models\Branch;
 use App\Models\Department;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -55,6 +56,11 @@ class MovementRequest extends Model
         self::FULFILMENT_PARTIALLY_SCHEDULED, self::FULFILMENT_SCHEDULED, self::FULFILMENT_COMPLETED,
     ];
 
+    /** Fulfilment values below `scheduled`: a dropped request in one of these still needs re-planning (§8.5). */
+    public const FULFILMENT_BELOW_SCHEDULED = [
+        self::FULFILMENT_UNALLOCATED, self::FULFILMENT_PARTIALLY_ALLOCATED, self::FULFILMENT_ALLOCATED, self::FULFILMENT_PARTIALLY_SCHEDULED,
+    ];
+
     public const DIRECTION_ONE_WAY = 'one_way';
     public const DIRECTION_ROUND_TRIP = 'round_trip';
     public const DIRECTIONS = [self::DIRECTION_ONE_WAY, self::DIRECTION_ROUND_TRIP];
@@ -91,5 +97,19 @@ class MovementRequest extends Model
     public function isEditable(): bool
     {
         return in_array($this->status, self::EDITABLE_STATUSES, true);
+    }
+
+    /** §8.5 review-queue filter: approved, fulfilment dropped, and still below scheduled. */
+    public function scopeNeedingReplanning(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_APPROVED)
+            ->whereNotNull('fulfilment_dropped_at')
+            ->whereIn('fulfilment_status', self::FULFILMENT_BELOW_SCHEDULED);
+    }
+
+    public function needsReplanning(): bool
+    {
+        return $this->status === self::STATUS_APPROVED && $this->fulfilment_dropped_at !== null
+            && in_array($this->fulfilment_status, self::FULFILMENT_BELOW_SCHEDULED, true);
     }
 }

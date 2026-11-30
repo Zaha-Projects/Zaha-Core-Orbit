@@ -10,7 +10,10 @@ use App\Modules\Movement\Services\MovementRequestWorkflow;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** Manager review queue and decisions (plan §16 screen 7, §8.4). Requires movement.requests.review. */
+/**
+ * Manager review queue and decisions (plan §16 screen 7, §8.4). Requires movement.requests.review.
+ * The "needing re-planning" filter lists approved requests whose fulfilment dropped and is still below scheduled (§8.5).
+ */
 class MovementRequestReviewController extends Controller
 {
     public function __construct(private MovementRequestWorkflow $workflow)
@@ -21,19 +24,21 @@ class MovementRequestReviewController extends Controller
     {
         $this->authorize('review', MovementRequest::class);
 
-        $status = $request->validate(['status' => ['nullable', Rule::in(MovementRequest::STATUSES)]])['status'] ?? null;
+        $filters = $request->validate(['status' => ['nullable', Rule::in(MovementRequest::STATUSES)], 'replanning' => ['nullable', 'boolean']]);
+        $status = $filters['status'] ?? null;
+        $replanning = (bool) ($filters['replanning'] ?? false);
         $deadline = MovementRequestLeg::query()->selectRaw('MIN(required_arrival_at)')->whereColumn('movement_request_legs.movement_request_id', 'movement_requests.id');
 
         $requests = MovementRequest::query()
             ->with(['requester', 'legs.originLocation', 'legs.destinationLocation'])
-            ->when($status, fn ($q) => $q->where('status', $status), fn ($q) => $q->whereIn('status', [MovementRequest::STATUS_SUBMITTED, MovementRequest::STATUS_UNDER_REVIEW]))
+            ->when($replanning, fn ($q) => $q->needingReplanning(), fn ($q) => $q->when($status, fn ($q) => $q->where('status', $status), fn ($q) => $q->whereIn('status', [MovementRequest::STATUS_SUBMITTED, MovementRequest::STATUS_UNDER_REVIEW])))
             ->where('status', '!=', MovementRequest::STATUS_DRAFT) // drafts are private to the requester
             ->orderBy($deadline) // by deadline (earliest required arrival first)
             ->orderBy('id')
             ->paginate(25)
             ->withQueryString();
 
-        return view('pages.movement.requests.review', ['requests' => $requests, 'status' => $status]);
+        return view('pages.movement.requests.review', ['requests' => $requests, 'status' => $status, 'replanning' => $replanning]);
     }
 
     public function startReview(Request $request, MovementRequest $movementRequest)

@@ -165,9 +165,11 @@ class MovementRequestWorkflow
             if ($trips->contains(fn (Trip $trip) => $trip->status === Trip::STATUS_IN_PROGRESS)) {
                 throw new IllegalMovementTransition(__('movement.requests.errors.serving_trip_in_progress'));
             }
+            $affected = collect();
             foreach ($bookings as $booking) {
                 // Bookings of trips that already ended keep their history (§7.12).
                 if (in_array($trips->get($booking->movement_trip_id)?->status, Trip::NON_TERMINAL_STATUSES, true)) {
+                    $affected->put($booking->movement_trip_id, $trips->get($booking->movement_trip_id));
                     $old = $booking->status;
                     $booking->update(['status' => Booking::STATUS_CANCELLED, 'cancelled_by' => $actor->id, 'cancelled_at' => now(), 'cancellation_reason' => $reason]);
                     MovementAudit::record('booking.cancelled', $booking, ['status' => $old], ['status' => Booking::STATUS_CANCELLED, 'comment' => $reason], $actor->id);
@@ -180,6 +182,7 @@ class MovementRequestWorkflow
                 'cancellation_reason' => $reason,
             ]);
             $this->notifier->requestCancelled($request, $actor);
+            $this->notifier->requestCancelledOnTrips($request, $actor, $affected->values()); // §8.4, §15.5: affected trip drivers
 
             return $request;
         });

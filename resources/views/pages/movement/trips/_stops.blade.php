@@ -7,7 +7,7 @@
         @else
             <ol class="list-unstyled mb-3" data-stop-list>
                 @foreach($stops as $stop)
-                    <li class="border rounded p-2 mb-2" data-stop-id="{{ $stop->id }}">
+                    <li class="border rounded p-2 mb-2" data-stop-id="{{ $stop->id }}" @if($editable && $stops->count() > 1) draggable="true" title="{{ __('movement.trips.drag_hint') }}" @endif>
                         <div class="d-flex justify-content-between gap-2 flex-wrap">
                             <div>
                                 <strong>{{ $stop->sequence }}. {{ $stop->name }}</strong>

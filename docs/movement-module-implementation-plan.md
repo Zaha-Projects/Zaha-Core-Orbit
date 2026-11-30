@@ -147,21 +147,26 @@
 >    - request cancellation skips bookings on trips that already ended (completed, cancelled, merged);
 >    - the managers' "fulfilment dropped" notification moves to 5A-2.
 >
-> **Revision 7 (2026-11-30), recorded before 5A-2 coding.** Items 1–4 were approved by the owner on 2026-11-30. Items 5–6 fill gaps the plan leaves open and are **proposed, awaiting owner confirmation**.
+> **Revision 7 (2026-11-30), recorded before 5A-2 coding.** Items 1–4 were approved by the owner on 2026-11-30. Items 5–6 filled gaps the plan leaves open; the owner answered them on 2026-11-30 (5A completion), as recorded under each item.
 > 1. **Notification links per recipient** (§15.5; Approved). In Phase 5 the only trip page is the manager planner, so:
 >    - users who may open the planner (`TripPolicy::view`) get `movement.trips.show`;
 >    - request owners get their request page, `movement.requests.show`;
 >    - drivers get no link until a driver page exists (screen 14).
 > 2. **Trip cancelled recipients** (Approved): §15.3 applies, which is a superset of §15.5: active bookers, the driver, request owners **and managers**. The §15.5 row is updated.
 > 3. **`movement.trip.driver_changed`** (Approved) fires on every driver change of a `draft` or `scheduled` trip (assign, replace, remove), to the new and the previous driver. An edit that keeps the same driver sends nothing.
-> 4. **Vehicle-type change notice to bookers** (§15.3 "vehicle/driver change" row; Approved): **deferred, not dropped**. A later revision assigns its phase.
-> 5. **Fulfilment drop notice** (PROPOSED):
+> 4. **Vehicle-type change notice to bookers** (§15.3 "vehicle/driver change" row; Approved): **deferred, not dropped**. **Assigned to Phase 6** by the owner (2026-11-30); see the Phase 6 scope.
+> 5. **Fulfilment drop notice** (**Approved** by the owner, 2026-11-30):
 >    - type `movement.request.fulfilment_dropped` (new §15.5 row);
 >    - recipients: managers; link `movement.requests.show`;
 >    - sent in the transaction that records `fulfilment_dropped_at`, so a refused change sends nothing.
-> 6. **Trigger details** (PROPOSED):
->    - `movement.trip.rescheduled` fires when a `scheduled` trip's planned times or its stops (set, order, name, address) change. Pickup/drop-off flag changes and edits of draft trips send nothing; draft trips are announced by `movement.trip.scheduled`.
->    - The user who performs an action is never notified of it.
+> 6. **Trigger details** (owner answer, 2026-11-30: **approved with one change**):
+>    - `movement.trip.rescheduled` fires when a `scheduled` trip's planned times or its stops (set, order, name, address) change, to the active bookers and the driver. Edits of draft trips send nothing; draft trips are announced by `movement.trip.scheduled`.
+>    - **Changed by the owner:** a pickup/drop-off flag change of a stop on a `scheduled` trip also sends `movement.trip.rescheduled`, but **only to the bookers whose allocated passengers board or alight at that stop** (not the driver, not other bookers). When the same edit also changes times or stops, the full notice above covers everyone once.
+>    - The user who performs an action is never notified of it (**Approved**).
+> 7. **5A completion** (Phase 5 gap check, 2026-11-30; no scope change, these items were already in the plan but not yet built):
+>    - the review-queue filter "approved requests needing re-planning" (§8.5), with a badge on the request status;
+>    - the notice to the drivers of affected trips when a request is cancelled (§8.4, §15.5 `movement.request.cancelled`);
+>    - drag to reorder stops (§9.1 step 2), next to the up/down buttons.
 >    - Every trip notification is written inside the operation's transaction, so a refused or rolled-back edit sends nothing.
 
 ## Labels
@@ -1406,10 +1411,10 @@ Recipients called "managers" are resolved by `MovementNotifier` as active users 
 | Booking confirmed / rejected (approval mode) | booker | `movement.booking.decided` |
 | Booking cancelled by manager | booker | `movement.booking.cancelled` |
 | Trips merged / reverted | bookers moved, drivers of source and target, request owners | `movement.trip.merged` |
-| Trip rescheduled (time or stops) | active bookers, driver | `movement.trip.rescheduled` |
+| Trip rescheduled (time or stops) | active bookers, driver; a stop flag change only the bookers boarding or alighting at that stop (Revision 7) | `movement.trip.rescheduled` |
 | Trip cancelled | active bookers, driver, request owners, managers (Revision 7) | `movement.trip.cancelled` |
 | Driver assigned / changed | new driver, previous driver; draft or scheduled trips (Revision 7) | `movement.trip.driver_changed` |
-| Request fulfilment dropped (Revision 7, PROPOSED) | managers | `movement.request.fulfilment_dropped` |
+| Request fulfilment dropped (Revision 7) | managers | `movement.request.fulfilment_dropped` |
 | Licence expiring in 30 days (optional scheduled command) | managers | `movement.driver.licence_expiring` |
 
 - Email or SMS is **out of scope** (no existing channel); DECISION REQUIRED D15.
@@ -1874,6 +1879,7 @@ flowchart LR
   - duplicate/idempotency/rate-limit safeguards (§11.7);
   - publish/unpublish; join flow (screen 11); booking management (12);
   - the "suggested published trips" list on the request form (§8.2, moved from Phase 5 by Revision 6);
+  - the vehicle-type change notice to bookers (§15.3 "vehicle/driver change" row; moved from Phase 5 by Revision 7 item 4);
   - trip details with the user-facing seat-availability matrix (10);
   - booking notifications;
   - `completed` fulfilment derivation once execution exists (Phase 10).

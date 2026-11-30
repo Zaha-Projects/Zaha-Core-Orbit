@@ -107,11 +107,14 @@ class MovementTripNotificationTest extends TestCase
 
         $this->trips()->schedule($trip, $this->actor());
 
-        // No-op edits: the same timetable, a flag change, the same name.
+        // No-op edits: the same timetable, the same name.
         $this->timed($trip, '2030-01-15 08:10', [60]);
-        $this->trips()->updateStop($trip, $this->stopAt($trip, 1), $this->actor(), ['allows_drop_off' => false]);
         $this->trips()->updateStop($trip, $this->stopAt($trip, 2), $this->actor(), ['name' => 'Irbid branch']);
         $this->assertSame([0, 0], $count());
+
+        // A flag change at the stop where the owner boards (its drop-off is switched on): only the owner, not the driver (Revision 7 item 6).
+        $this->trips()->updateStop($trip, $this->stopAt($trip, 1), $this->actor(), ['allows_drop_off' => true]);
+        $this->assertSame([1, 0], $count());
 
         // A refused edit (deadline missed) sends nothing.
         try {
@@ -119,14 +122,14 @@ class MovementTripNotificationTest extends TestCase
             $this->fail('A departure after the latest one must be refused.');
         } catch (IllegalMovementTransition) {
         }
-        $this->assertSame([0, 0], $count());
+        $this->assertSame([1, 0], $count());
 
         // Real changes: new departure time, renamed stop.
         $this->timed($trip, '2030-01-15 08:20', [60]);
-        $this->assertSame([1, 1], $count());
+        $this->assertSame([2, 1], $count());
         $this->trips()->updateStop($trip, $this->stopAt($trip, 2), $this->actor(), ['name' => 'Irbid hall']);
-        $this->assertSame([2, 2], $count());
-        $this->assertStringContainsString('08:20', $this->notices($owner, 'movement.trip.rescheduled')->first()->message);
+        $this->assertSame([3, 2], $count());
+        $this->assertStringContainsString('08:20', $this->notices($owner, 'movement.trip.rescheduled')->get(1)->message);
         $this->assertCount(0, $this->notices($this->actor()));
     }
 

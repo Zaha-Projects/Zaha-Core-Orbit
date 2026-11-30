@@ -19,6 +19,9 @@
                         @endforeach
                     </select>
                 </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-check"><input class="form-check-input" type="checkbox" name="replanning" value="1" {{ $replanning ? 'checked' : '' }}> {{ __('movement.requests.needs_replanning_filter') }}</label>
+                </div>
                 <div class="col-4 col-md-2"><button class="btn btn-outline-primary w-100">{{ __('movement.requests.filter') }}</button></div>
             </form>
         </div>

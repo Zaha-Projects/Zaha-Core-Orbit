@@ -141,7 +141,11 @@ class TripSchedulingService
             if ($new) {
                 MovementAudit::record('trip.stop_updated', $trip, ['stop_id' => $stop->id] + $old, ['stop_id' => $stop->id] + $new, $actor->id);
             }
-            $this->notifyIfRescheduled($trip, $actor, $fingerprint);
+            $sent = $this->notifyIfRescheduled($trip, $actor, $fingerprint);
+            $flagsChanged = array_intersect_key($new, array_flip(['allows_pickup', 'allows_drop_off'])) !== [];
+            if (! $sent && $flagsChanged && $trip->fresh()->status === Trip::STATUS_SCHEDULED) {
+                $this->notifier->stopFlagsChanged($trip->fresh(), $stop->id, $actor); // Revision 7 item 6
+            }
 
             return $stop->fresh();
         });
@@ -857,7 +861,7 @@ class TripSchedulingService
         }
     }
 
-    /** What a rescheduled notice is about (Revision 7): the stops' identity, order, name, address and planned times. */
+    /** What a full rescheduled notice is about (Revision 7): the stops' identity, order, name, address and planned times. Flags are handled separately (item 6). */
     private function stopFingerprint(Trip $trip): array
     {
         return TripStop::query()->where('movement_trip_id', $trip->id)->orderBy('sequence')->get()
@@ -865,13 +869,17 @@ class TripSchedulingService
             ->all();
     }
 
-    /** §15.3: a time or stop change on a scheduled trip informs the active bookers and the driver. */
-    private function notifyIfRescheduled(Trip $trip, User $actor, array $before): void
+    /** §15.3: a time or stop change on a scheduled trip informs the active bookers and the driver. True when sent. */
+    private function notifyIfRescheduled(Trip $trip, User $actor, array $before): bool
     {
         $trip = $trip->fresh();
         if ($trip->status === Trip::STATUS_SCHEDULED && $this->stopFingerprint($trip) !== $before) {
             $this->notifier->tripRescheduled($trip, $actor);
+
+            return true;
         }
+
+        return false;
     }
 
     private function stopOf(Trip $trip, int $stopId): TripStop
