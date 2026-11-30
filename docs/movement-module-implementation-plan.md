@@ -169,10 +169,18 @@
 >    - drag to reorder stops (§9.1 step 2), next to the up/down buttons.
 >
 > **Revision 8 (2026-11-30), owner-approved, recorded with 5B:**
-> 1. **D1 confirmed** by the owner on 2026-11-30: the legacy import is **not needed** (no reason was stated). `movement:import-legacy-fleet` is deleted in 5B; the 5B pre-flight no longer waits for an import.
+> 1. **D1 confirmed** by the owner on 2026-11-30: the legacy import is **not needed**: the old `vehicles` and `drivers` tables are empty on production (owner, 2026-11-30; Revision 9). `movement:import-legacy-fleet` is deleted in 5B; the 5B pre-flight no longer waits for an import.
 > 2. **Redirect target** (§18.3): `/dashboard/transport*` redirects to `/dashboard/movement`. That URL had no route, so 5B adds `movement.home` at `/dashboard/movement`, which redirects to the fleet overview (`movement.fleet.overview`) until the Overview (screen 1, Phase 7) replaces it. The 4B request redirects keep their own target and route names until Phase 12 (D23).
 > 3. **Old-masters drop** (`2026_11_30_000100_drop_legacy_vehicle_driver_tables`, category 4, the last Phase 5 migration). Besides the §18.1 row guard and flag, it refuses on MySQL while any other table still has a foreign key to `vehicles` or `drivers`, and it names those keys. `down()` recreates the empty 2024 structure only.
 > 4. The admin overview `vehicles` count reads `App\Modules\Movement\Models\Vehicle` (Revision 6 item 7). That overview is not cached; only the relations report is, so no cache refresh is needed for this count.
+>
+> **Revision 9 (2026-11-30), owner-approved, before Phase 6 planning:**
+> 1. **D1 reason:** the old `vehicles` and `drivers` tables are empty on production. This replaces "no reason was stated" in Revision 8 item 1.
+> 2. **5B production pre-flight** (Phase 5, "Production — 5B" step 2) must pass before the drop:
+>    - count the rows of `vehicles` and `drivers`;
+>    - if any rows exist, each must have a matching Movement fleet record (`legacy_source_id`);
+>    - unmatched rows are listed, and any unmatched row stops the deploy.
+> 3. **Manager's reduction of a leg's `passenger_count`** (§11.6, deferred by Revision 6) is **assigned to Phase 6**, with booking management. It is a manager correction of demand that must be refused below the leg's current allocation, and it uses the same leg-then-trip locking and fulfilment refresh that Phase 6's booking management builds on. No later phase is a better fit: Phases 7–12 do not touch request legs or allocations.
 >    - Every trip notification is written inside the operation's transaction, so a refused or rolled-back edit sends nothing.
 
 ## Labels
@@ -1025,7 +1033,7 @@ DB::transaction(function () use ($tripId, $input) {
 
 **Deallocation** (Revision 6) cancels or reduces a request booking. It takes the same locks (the leg, then the trip) and refreshes fulfilment in the same transaction.
 
-**Reductions** to `leg.passenger_count`, allowed only while the request is `returned`/`draft`, or by the manager with a reason, are rejected if the new count would fall below the current allocation. The manager's reduction with a reason is **deferred** (Revision 6), and no phase is assigned yet.
+**Reductions** to `leg.passenger_count`, allowed only while the request is `returned`/`draft`, or by the manager with a reason, are rejected if the new count would fall below the current allocation. The manager's reduction with a reason was deferred by Revision 6 and is **assigned to Phase 6** (Revision 9). It takes the leg lock (§5.2), is refused below the leg's current allocation, and refreshes fulfilment.
 
 ### 11.7 Duplicate bookings, idempotency and rate limiting (PROPOSED; D20 for limits)
 
@@ -1842,7 +1850,7 @@ flowchart LR
   - Driver/trip notifications (5A-2).
   - Drop old `vehicles` and `drivers` (5B).
 - **DB:** 3 new tables (`movement_trips`, `movement_trip_stops`, `movement_bookings`), C drop (5A), old masters drop (5B).
-- **Pre-flight (Revision 4):** the legacy fleet import (`movement:import-legacy-fleet --execute`) has been run, or the owner has confirmed it is not needed, before the old-master drop is deployed. **Confirmed 2026-11-30: not needed** (Revision 8); the command is deleted in 5B.
+- **Pre-flight (Revision 4):** the legacy fleet import (`movement:import-legacy-fleet --execute`) has been run, or the owner has confirmed it is not needed, before the old-master drop is deployed. **Confirmed 2026-11-30: not needed**, because the old `vehicles` and `drivers` tables are empty on production (Revisions 8, 9); the command is deleted in 5B. The 5B production pre-flight re-checks the row counts before the drop.
 - **Also (Revision 4):** the §13.6 capacity-floor and reassignment rules; the expired-licence assignment block (D8); completing the sidebar replacement (§16).
 - **Also (Revision 5):** the full §8.5 fulfilment derivation; cancelling an approved request's bookings and the "no serving trip `in_progress`" cancel guard; trip windows and paired reservations in `MovementAvailabilityService`. (The "suggested published trips" list moved to Phase 6, Revision 6.)
 - **Also (Revision 6):**
@@ -1891,7 +1899,7 @@ flowchart LR
   | "Suggested published trips" list on the request form (§8.2) | Phase 6 | Revision 6 item 8; Phase 6 scope |
   | Vehicle-type change notice to bookers (§15.3 "vehicle/driver change") | Phase 6 | Revision 7 item 4; Phase 6 scope |
   | Publish / unpublish and the `published` transitions (§15.3) | Phase 6 | Revision 6 item 3 |
-  | Manager's reduction of a leg's `passenger_count` with a reason (§11.6) | Deferred, no phase yet | Revision 6 item 8 |
+  | Manager's reduction of a leg's `passenger_count` with a reason (§11.6) | Phase 6 | Revision 6 item 8; Revision 9 item 3 |
   | Overview (screen 1, including the manager panels) and the manager details of screens 4/5 | Phase 7 | Phase 7 scope; `movement.home` points at the fleet overview until then (Revision 8) |
   | Combining requests or legs before scheduling (§12.2; screen 7 "combine legs"; §9.1 "or several") | Phase 8 | Phase 8 scope |
   | Places search and computed running times (§9.1–9.2 option 3) | Phase 9 (optional, D10) | Phase 9 scope |
@@ -1910,7 +1918,14 @@ flowchart LR
   7. Smoke test: the planner as a manager; "Plan trip" from an approved request; the sidebar item "Trips".
 - **Production — 5B** (only after 5A is live; deploy commit `f406d6b` or later). Order:
   1. Take a full DB backup and verify it by restoring on staging.
-  2. Old-masters pre-flight: the DBA counts the rows of `vehicles` and `drivers`. Confirm that no other table references them (the migration refuses otherwise and names the keys). D1 is confirmed, so no import is pending. Set `MOVEMENT_ALLOW_LEGACY_DROP=true` only if rows exist.
+  2. **Old-masters pre-flight (must pass before the drop; Revision 9).** The DBA runs these read-only checks:
+     - **Row counts:** `SELECT COUNT(*) FROM vehicles;` and `SELECT COUNT(*) FROM drivers;`. Soft-deleted rows count too. D1 expects both to be 0.
+     - **If either count is above 0:** every legacy row must have a matching Movement fleet record through `legacy_source_id`. Soft-deleted Movement rows count as matches. List the unmatched rows:
+       - `SELECT v.id, v.vehicle_no, v.plate_no FROM vehicles v LEFT JOIN movement_vehicles mv ON mv.legacy_source_id = v.id WHERE mv.id IS NULL;`
+       - `SELECT d.id, d.name, d.phone FROM drivers d LEFT JOIN movement_drivers md ON md.legacy_source_id = d.id WHERE md.id IS NULL;`
+     - **Any unmatched row stops the deploy.** Report the rows to the owner, because D1 assumed the tables were empty. Proceed only after the owner decides.
+     - Confirm that no other table references `vehicles` or `drivers`. The migration also refuses otherwise and names the keys.
+     - Set `MOVEMENT_ALLOW_LEGACY_DROP=true` only if rows exist and all of them matched.
   3. `php artisan migrate --force` (`2026_11_30_000100`).
   4. Remove the flag if it was set. `php artisan optimize:clear`, then `config:cache`, `route:cache` and `view:cache`.
   5. Smoke test:
@@ -1929,6 +1944,7 @@ flowchart LR
   - publish/unpublish; join flow (screen 11); booking management (12);
   - the "suggested published trips" list on the request form (§8.2, moved from Phase 5 by Revision 6);
   - the vehicle-type change notice to bookers (§15.3 "vehicle/driver change" row; moved from Phase 5 by Revision 7 item 4);
+  - the manager's reduction of a leg's `passenger_count` with a reason (§11.6; assigned by Revision 9 item 3);
   - trip details with the user-facing seat-availability matrix (10);
   - booking notifications;
   - `completed` fulfilment derivation once execution exists (Phase 10).
@@ -2062,7 +2078,7 @@ flowchart LR
 Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–5. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code.
 
 **Phase 5 decisions, final status (2026-11-30):**
-- **D1:** Approved (2026-11-10). Confirmed 2026-11-30: the import is not needed, and the command is deleted (Revision 8).
+- **D1:** Approved (2026-11-10). Confirmed 2026-11-30: the import is not needed because the old `vehicles` and `drivers` tables are empty on production; the command is deleted (Revisions 8 and 9). The 5B pre-flight re-checks this before the drop.
 - **D4:** buffers Approved and implemented. The merge tolerance and distance (Phase 8) and the booking close time (Phase 6) stay open.
 - **D8:** Approved; the expired-licence block is implemented.
 - **D10:** not needed in Phase 5 (keyless); open for Phase 9 only.
@@ -2071,7 +2087,7 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 
 | ID | Decision | Recommendation (not approved) | Status | Blocks |
 |---|---|---|---|---|
-| D1 | Do real vehicle/driver rows exist that must be imported? | **Decision:** build and test the one-time import command (§18.4); never run it against a real database during development. Inventory result: unknown, so production runs `--dry-run` first and the owner decides (Revision 4) | **Approved**: project owner, 2026-11-10. **Confirmed** 2026-11-30: import not needed (Revision 8) | Phase 3 (import only); 5B (done) |
+| D1 | Do real vehicle/driver rows exist that must be imported? | **Decision:** build and test the one-time import command (§18.4); never run it against a real database during development. Inventory result: unknown, so production runs `--dry-run` first and the owner decides (Revision 4) | **Approved**: project owner, 2026-11-10. **Confirmed** 2026-11-30: import not needed, the old `vehicles` and `drivers` tables are empty on production (Revisions 8, 9) | Phase 3 (import only); 5B (done) |
 | D2 | Second approval stage (e.g. Programs Manager)? | **Decision: no.** The Movement Manager is the only approver (R15); no `pending_secondary_approval` and no config flag | **Approved**: project owner, 2026-11-11 | Phase 4 |
 | D3 | Retire `transport_officer`, `movement_editor`, `movement_viewer`? Create `movement_driver`? | **Decision:** create `movement_driver` (grants `movement.driver.workspace` only for now). Retire the three legacy roles in Phase 12 per the §14.2 retirement procedure; they are neither deleted nor de-seeded before that | **Approved**: project owner, 2026-11-10 | Phase 2 (roles), Phase 12 (retirement) |
 | D4 | Default buffers (pre/post trip, excess running %, dwell), merge time tolerance and distance threshold, booking close time | **Buffers decided:** pre-trip 15 min, post-trip 15 min, excess running 15 %, dwell 5 min (`config('movement.buffers')`). Still recommendations: merge ±60 min and 2 km (Phase 8); booking close 60 min (Phase 6) | **Partially approved — buffers**: project owner, 2026-11-18. Merge and booking-close parts open | Phase 5 (buffers), Phases 6, 8 |
