@@ -181,6 +181,46 @@
 >    - if any rows exist, each must have a matching Movement fleet record (`legacy_source_id`);
 >    - unmatched rows are listed, and any unmatched row stops the deploy.
 > 3. **Manager's reduction of a leg's `passenger_count`** (§11.6, deferred by Revision 6) is **assigned to Phase 6**, with booking management. It is a manager correction of demand that must be refused below the leg's current allocation, and it uses the same leg-then-trip locking and fulfilment refresh that Phase 6's booking management builds on. No later phase is a better fit: Phases 7–12 do not touch request legs or allocations.
+>
+> **Revision 10 (2026-12-01), owner-approved, before Phase 6 coding** (answers to the Phase 6 planning questions):
+> 1. **D5 Approved:** `auto_confirm` is the default. `manager_approval` is built too and switchable through `movement.booking.mode`. Managers get one `movement.booking.created` notice per join (no digest).
+> 2. **D9 Approved for Phase 6:** counts only, no passenger names.
+> 3. **D20 booking part Approved:** at most 10 passengers per join (`movement.booking.max_passengers_per_join`); one active join booking per user per trip; limiter `movement-bookings`, 10 writes/minute per user, on join and cancel.
+> 4. **D4 booking close Approved: 60 minutes** (`movement.booking.close_minutes_before_departure`).
+>    - Publishing sets `booking_closes_at` = planned departure − 60 min.
+>    - Retiming a published trip recomputes it, unless the manager set it manually.
+>    - A manual value is kept on retime. The planner shows it as manual and can reset it to automatic.
+>    - The manual state is stored in a new column `movement_trips.booking_closes_manually` (boolean, default false). This is **Phase 6's only schema change** (owner-approved). It is category 5 (§18.0): additive, on a table that already holds data; `down()` refuses while any trip has a manual close time.
+> 5. **`allows_join`:** the manager controls it in the planner, default on. Joining is always closed while a trip is not `published`.
+> 6. **Rollback flag `movement.booking.joining_enabled`** (env `MOVEMENT_JOINING_ENABLED`, default true). When false, it blocks new publishes and new joins only. Existing bookings, cancels and manager actions keep working.
+> 7. **Minimal published-trips list in Phase 6:**
+>    - shows upcoming published trips with joining open: date, route summary and free seats;
+>    - links to the public trip page;
+>    - replaced by Phase 7's schedule (screen 9).
+> 8. **Manager-created bookings** (`source='manager'`, §7.10, §14.1) are **deferred to Phase 10**. They are a day-of-operation tool: booking on someone's behalf or adding walk-in passengers at the stop. That belongs with Phase 10's manager execution controls and no-show handling. Phase 10 reuses Phase 6's `BookingService` and trip locking, with no schema change.
+> 9. **Booking edits:** cancel and re-book only. A join booking's span or passenger count is not edited (refines §11.7).
+> 10. **Notification links:** trip notices link to the public trip page (screen 10) from 6B. This replaces Revision 7 item 1 for bookers and request owners. Request decisions keep linking to the request page. Drivers still get no link until screen 14.
+> 11. **Suggested published trips** (§8.2):
+>     - matches saved locations only: a leg whose origin and destination are saved locations, and a published trip with stops for both, pickup before drop-off;
+>     - the same local date as the leg;
+>     - enough free seats on that span for the leg's passengers;
+>     - free-text places get no suggestions.
+> 12. **New notification types** (§15.5):
+>     - `movement.trip.vehicle_changed`: to active bookers when the vehicle type changes on a scheduled or published trip;
+>     - `movement.trip.unpublished`: only when a published trip drops to draft because its vehicle or driver was removed; a manual unpublish sends no notice to bookers, because their bookings are kept and the trip still runs;
+>     - `movement.request.leg_reduced`: to the requester when the manager reduces a leg.
+> 13. **Leg reduction** (§11.6, Revision 9):
+>     - approved requests only, reason required;
+>     - refused below the leg's current allocation;
+>     - takes the leg lock and refreshes fulfilment;
+>     - UI on the request page, manager view only.
+> 14. **`completed` fulfilment** stays in Phase 10 and is removed from the Phase 6 scope.
+> 15. **Sub-phases:** 6A (backend: publish/unpublish and the published-trip edit rules, booking close, `allows_join`, `BookingService`, `BookingPolicy`, `TripPolicy` publish/unpublish, config keys, the flag and the limiter; no UI, no notifications) → **review stop** → 6B (routes, screens 10–12, the published-trips list, the suggested trips, publish controls, all Phase 6 notifications).
+> 16. **Published-trip edit rules** (§15.3, fixing the Phase 5 limits):
+>     - edits are allowed on `draft`, `scheduled` and `published` trips;
+>     - every edit of a scheduled or published trip must leave it valid;
+>     - removing the vehicle or driver drops a scheduled or published trip to `draft`; a published trip is unpublished, keeps its bookings and loses its booking close time;
+>     - the rescheduled, flag-change and driver-change notices apply to published trips as they do to scheduled ones.
 >    - Every trip notification is written inside the operation's transaction, so a refused or rolled-back edit sends nothing.
 
 ## Labels
@@ -579,7 +619,7 @@ Free text cannot support either reliably. Requesters may still enter a custom pl
 | `pre_trip_buffer_minutes`, `post_trip_buffer_minutes` smallint | defaults from `config/movement.php` |
 | `blocked_from`, `blocked_until` datetime | `planned_departure_at − pre`, `planned_arrival_at + post`; the vehicle and driver are busy in this window |
 | `paired_trip_id` FK self nullable; `vehicle_waits_between` bool; `driver_waits_between` bool | a round trip served as two linked trips; reservation semantics in §13.7 |
-| `allows_join` bool default true; `booking_closes_at` datetime nullable | public joining controls (D5) |
+| `allows_join` bool default true; `booking_closes_at` datetime nullable; `booking_closes_manually` bool default false (Revision 10) | public joining controls (D5); the close time is automatic (departure − `close_minutes_before_departure`) unless set manually |
 | `estimated_distance_m` int nullable; `estimated_duration_s` int nullable; `route_source` string | `manual` / `routes_api` |
 | `merged_into_trip_id` FK self nullable | |
 | `published_at`, `published_by`, `cancelled_at`, `cancelled_by`, `cancellation_reason` | |
@@ -817,7 +857,7 @@ Bookings on `cancelled` or `merged` trips are never counted. Merged bookings are
 'timezone' => env('MOVEMENT_TIMEZONE', 'Asia/Amman'),                                   // Phase 1
 'legacy' => ['allow_drop_with_rows' => env('MOVEMENT_ALLOW_LEGACY_DROP', false)],        // Phase 1 (§18.1)
 'buffers' => ['pre_trip_minutes' => 15, 'post_trip_minutes' => 15, 'excess_running_percent' => 15, 'default_dwell_minutes' => 5], // Phase 5
-'booking' => ['mode' => env('MOVEMENT_BOOKING_MODE', 'auto_confirm'), 'close_minutes_before_departure' => 60, 'max_passengers_per_join' => 10], // Phase 6 (D5, D20)
+'booking' => ['mode' => env('MOVEMENT_BOOKING_MODE', 'auto_confirm'), 'close_minutes_before_departure' => 60, 'max_passengers_per_join' => 10, 'joining_enabled' => env('MOVEMENT_JOINING_ENABLED', true)], // Phase 6 (D5, D20, D4; Revision 10)
 'maps' => ['platform_enabled' => env('MOVEMENT_MAPS_PLATFORM', false)],                 // Phase 9
 ```
 
@@ -1421,9 +1461,12 @@ Recipients called "managers" are resolved by `MovementNotifier` as active users 
 | Request cancelled by requester | managers (+ drivers of affected trips) | `movement.request.cancelled` |
 | Trip scheduled | assigned driver, owners of request bookings | `movement.trip.scheduled` |
 | Trip published | owners of request bookings | `movement.trip.published` |
-| User joins a trip | the booker (confirmation); managers (digest or each, D5) | `movement.booking.created` |
+| User joins a trip | the booker (confirmation); managers (one notice per join; D5, Revision 10) | `movement.booking.created` |
 | Booking confirmed / rejected (approval mode) | booker | `movement.booking.decided` |
 | Booking cancelled by manager | booker | `movement.booking.cancelled` |
+| Vehicle type changed on a scheduled or published trip (Revision 10) | active bookers | `movement.trip.vehicle_changed` |
+| Published trip dropped to draft because its vehicle or driver was removed (Revision 10) | active bookers, request owners | `movement.trip.unpublished` |
+| Leg reduced by the manager (Revision 10) | requester | `movement.request.leg_reduced` |
 | Trips merged / reverted | bookers moved, drivers of source and target, request owners | `movement.trip.merged` |
 | Trip rescheduled (time or stops) | active bookers, driver; a stop flag change only the bookers boarding or alighting at that stop (Revision 7) | `movement.trip.rescheduled` |
 | Trip cancelled | active bookers, driver, request owners, managers (Revision 7) | `movement.trip.cancelled` |
@@ -1946,9 +1989,12 @@ flowchart LR
   - the vehicle-type change notice to bookers (§15.3 "vehicle/driver change" row; moved from Phase 5 by Revision 7 item 4);
   - the manager's reduction of a leg's `passenger_count` with a reason (§11.6; assigned by Revision 9 item 3);
   - trip details with the user-facing seat-availability matrix (10);
-  - booking notifications;
-  - `completed` fulfilment derivation once execution exists (Phase 10).
-- **DB:** none (the bookings table exists from Phase 5). **Decisions:** D5 (confirmation mode), D9 (passenger names).
+  - booking notifications, plus `movement.trip.vehicle_changed`, `movement.trip.unpublished` and `movement.request.leg_reduced` (Revision 10);
+  - the published-trip edit rules (§15.3), the booking close time (automatic or manual), the `allows_join` control and the `joining_enabled` flag (Revision 10);
+  - a minimal published-trips list until Phase 7's schedule (Revision 10 item 7).
+  - *(The `completed` fulfilment derivation moved to Phase 10, and manager-created bookings were deferred to Phase 10; Revision 10.)*
+- **Sub-phases (Revision 10):** 6A backend (no UI, no notifications) → review stop → 6B UI and notifications.
+- **DB:** one column, `movement_trips.booking_closes_manually` (category 5, Revision 10); the bookings table exists from Phase 5. **Decisions:** D5, D9, D20 booking part, D4 booking close: all Approved (Revision 10).
 - **Risks:** overselling. Trip-row lock + tests.
 - **Security:** public pages expose no driver, booker, fleet-number or plate data.
 - **Acceptance:**
@@ -1959,7 +2005,7 @@ flowchart LR
   - a second active join by the same user on the same trip is refused;
   - pickup/drop-off order and stop flags are enforced.
 - **Tests:** unit (algorithm, all pairs), feature (join, cancel, manager cancel), concurrency; HTTP/Policy tests for the §14.3 schedule, join and booking rows (Revision 3).
-- **Rollback:** code revert (switch publishing/joining off via the config flag); no schema change in this phase.
+- **Rollback:** set `MOVEMENT_JOINING_ENABLED=false` to stop new publishes and joins without a deploy, or revert the code. The one new column rolls back only while no trip has a manual close time (category 5).
 
 ### Phase 7 — Public schedule and availability dashboard
 - **Objective:** organisation-wide visibility.
@@ -1997,7 +2043,7 @@ flowchart LR
 
 ### Phase 10 — Driver workspace and execution tracking
 - **Objective:** driver self-service and actual times.
-- **Scope:** screen 14, acknowledgement, departure/arrival per stop (D13), manager execution controls, `in_progress`/`completed` transitions, optional `no_show`.
+- **Scope:** screen 14, acknowledgement, departure/arrival per stop (D13), manager execution controls, `in_progress`/`completed` transitions, optional `no_show`, the `completed` fulfilment derivation (moved from Phase 6), and manager-created bookings (`source='manager'`, deferred from Phase 6 by Revision 10 item 8).
 - **DB:** none (columns exist). **Decisions:** D3, D9, D13.
 - **Security:** drivers see only their own trips (Policy). **Acceptance:** a driver cannot read another driver's trip; execution timestamps are recorded in UTC.
 - **Tests:** policy + feature tests.
@@ -2090,12 +2136,12 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D1 | Do real vehicle/driver rows exist that must be imported? | **Decision:** build and test the one-time import command (§18.4); never run it against a real database during development. Inventory result: unknown, so production runs `--dry-run` first and the owner decides (Revision 4) | **Approved**: project owner, 2026-11-10. **Confirmed** 2026-11-30: import not needed, the old `vehicles` and `drivers` tables are empty on production (Revisions 8, 9) | Phase 3 (import only); 5B (done) |
 | D2 | Second approval stage (e.g. Programs Manager)? | **Decision: no.** The Movement Manager is the only approver (R15); no `pending_secondary_approval` and no config flag | **Approved**: project owner, 2026-11-11 | Phase 4 |
 | D3 | Retire `transport_officer`, `movement_editor`, `movement_viewer`? Create `movement_driver`? | **Decision:** create `movement_driver` (grants `movement.driver.workspace` only for now). Retire the three legacy roles in Phase 12 per the §14.2 retirement procedure; they are neither deleted nor de-seeded before that | **Approved**: project owner, 2026-11-10 | Phase 2 (roles), Phase 12 (retirement) |
-| D4 | Default buffers (pre/post trip, excess running %, dwell), merge time tolerance and distance threshold, booking close time | **Buffers decided:** pre-trip 15 min, post-trip 15 min, excess running 15 %, dwell 5 min (`config('movement.buffers')`). Still recommendations: merge ±60 min and 2 km (Phase 8); booking close 60 min (Phase 6) | **Partially approved — buffers**: project owner, 2026-11-18. Merge and booking-close parts open | Phase 5 (buffers), Phases 6, 8 |
-| D5 | Joining a published trip: instant confirmation or manager approval? | **Instant (`auto_confirm`)**, manager can cancel. Either way pending bookings never hold seats (§11.1) | Open | Phase 6 |
+| D4 | Default buffers (pre/post trip, excess running %, dwell), merge time tolerance and distance threshold, booking close time | **Buffers decided:** pre-trip 15 min, post-trip 15 min, excess running 15 %, dwell 5 min (`config('movement.buffers')`). **Booking close decided:** 60 min before departure, automatic unless set manually (Revision 10). Still a recommendation: merge ±60 min and 2 km (Phase 8) | **Partially approved — buffers** (2026-11-18) and **booking close** (2026-12-01). Merge part open | Phase 5 (buffers), Phase 6 (close), Phase 8 |
+| D5 | Joining a published trip: instant confirmation or manager approval? | **Decision:** `auto_confirm` by default; `manager_approval` built and switchable by config; managers notified once per join. Either way pending bookings never hold seats (§11.1) | **Approved**: project owner, 2026-12-01 (Revision 10) | Phase 6 |
 | D6 | Vehicle size classes; vehicle home location | **Decision:** `size_class` ∈ `small`/`medium`/`large`; optional `home_location_id` on vehicles (FK `movement_locations`, nullOnDelete) | **Approved**: project owner, 2026-11-10 | Phase 3 |
 | D7 | May ordinary users see **individual** fleet identifiers (fleet number, plate) or per-vehicle status? | **Decision: no.** Ordinary users never see `fleet_number`, `plate_number`, per-vehicle status or any driver personal data; they see types, capacities and aggregate counts only (§13.2) | **Approved**: project owner, 2026-11-10 | Phase 3/7 |
 | D8 | Track licence number, category and expiry, and block expired licences? | **Decision:** track `licence_number` (nullable unique), `licence_category`, `licence_expires_on`. Phase 3 stores, displays and flags "expired / expiring within 30 days" in manager views; blocking assignment of expired licences is enforced in Phase 5 (§13.2) | **Approved**: project owner, 2026-11-10 | Phase 3 (tracking), Phase 5 (block) |
-| D9 | Passenger names / manifest per booking? | Not initially; counts only | Open | Phase 6 |
+| D9 | Passenger names / manifest per booking? | **Decision for Phase 6:** counts only, no names | **Approved for Phase 6**: project owner, 2026-12-01 (Revision 10). A manifest stays open for later (Phase 10 may revisit) | Phase 6 |
 | D10 | Approve Google Maps Platform billing and key ownership? | Start keyless (Phase 5); decide Phase 9 after 1–2 months. Clarified (Revision 6): Phase 5 uses no key, so D10 concerns Phase 9 only | Open | Phase 9 only |
 | D11 | **Application-wide** soft deletes for `users` and `branches` (Audit T-01/T-02)? | Recommended as a separate, cross-cutting application change outside the Movement module | Open | **No Movement phase** (independent of D19) |
 | D12 | Can branch managers see requests originating from their branch (read-only)? Should the movement manager also be a requester? Who gets `movement.reports.view` (reports_viewer, executive_manager)? | **Decision:** `supervisor` sees own requests only at launch. `movement_manager` does **not** get `movement.requests.create`. `movement.reports.view` goes to `movement_manager`, `super_admin` and `executive_manager` (role key VERIFIED); `reports_viewer` gets none | **Approved**: project owner, 2026-11-10 | Phase 2 |
@@ -2106,7 +2152,7 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D17 | Should an Events transport need create a Movement request automatically? | **No**: prefilled "Request transport" link only | Open | Phase 11 |
 | D18 | Keep monthly-activity edit rights for movement roles? | Events owners to review; out of Movement scope | Open | — |
 | D19 | **Movement module** FK/deletion policy: `restrictOnDelete` for ownership FKs (requester, booker) vs `nullOnDelete` | **Decision:** ownership FKs `restrictOnDelete`; actor columns (`created_by`, `status_changed_by`, …) `nullOnDelete`; catalogue tables (vehicle types, vehicles, drivers, locations) soft-delete (§7.12) | **Approved**: project owner, 2026-11-10 | Phase 3 |
-| D20 | Booking and request limits: max passengers per join booking, one active join booking per user per trip, rate limit | **Request part decided:** `client_token` idempotency and limiter `movement-requests` (10 writes/min per user) on request create/update/submit/resubmit/cancel. Booking part (10 passengers per join; one active join per user per trip; `movement-bookings` limiter) still a recommendation | **Partially approved — request part**: project owner, 2026-11-11. Booking part open | Phase 4 (requests), Phase 6 (bookings) |
+| D20 | Booking and request limits: max passengers per join booking, one active join booking per user per trip, rate limit | **Request part decided:** `client_token` idempotency and limiter `movement-requests` (10 writes/min per user) on request create/update/submit/resubmit/cancel. **Booking part decided:** 10 passengers per join; one active join per user per trip; `movement-bookings` limiter, 10 writes/min per user, on join and cancel | **Approved**: request part 2026-11-11; booking part 2026-12-01 (Revision 10) | Phase 4 (requests), Phase 6 (bookings) |
 | D21 | No-show seats: keep counted for the whole span, or release them for later sections? | Keep counted (simple, safe); revisit with execution data | Open (new) | Phase 10 |
 | D22 | Paired trips: should the driver wait with the vehicle by default (`driver_waits_between`)? | **Decision:** yes. `driver_waits_between` defaults to the pair's `vehicle_waits_between`; the manager can change it per pair (§13.7) | **Approved**: project owner, 2026-11-18 | Phase 5 |
 | D23 | Legacy redirects (old B URLs → `movement.requests.index`, plus any later legacy redirects): keep them until old `in_app_notifications` rows that link to legacy URLs are purged, or remove them on a fixed date? | None yet: needs a count of notifications that still link to legacy URLs (Revision 5a) | Open (new) | Phase 12 |
