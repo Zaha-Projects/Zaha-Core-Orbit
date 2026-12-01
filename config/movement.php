@@ -24,6 +24,19 @@ return [
         'default_dwell_minutes' => 5,
     ],
 
+    'booking' => [
+        // Public joining and booking rules (Phase 6; D5, D20 booking part, D4 booking close: Approved, Revision 10).
+        // auto_confirm: a join is inserted as confirmed once the capacity check passes; manager_approval: inserted
+        // as pending (pending bookings never hold seats, §11.1) and confirmed by the manager under the trip lock.
+        'mode' => env('MOVEMENT_BOOKING_MODE', 'auto_confirm'),
+        // booking_closes_at = planned departure − this, unless the manager set it manually.
+        'close_minutes_before_departure' => 60,
+        'max_passengers_per_join' => 10,
+        // Rollback switch: false blocks new publishes and new joins only; existing bookings, cancels and
+        // manager actions keep working. Strict parsing like the legacy flag.
+        'joining_enabled' => filter_var(env('MOVEMENT_JOINING_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+    ],
+
     'legacy' => [
         // Explicit "disaster-recovery backup verified" switch for legacy-table drop
         // migrations: they refuse to drop a table that still contains rows unless true.

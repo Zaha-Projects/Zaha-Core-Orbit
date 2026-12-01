@@ -66,6 +66,12 @@ class MovementRequestPolicy
         return $this->allows($user, MovementPermission::REQUESTS_REVIEW);
     }
 
+    /** The manager's reduction of an approved leg (§11.6; Revision 10, owner decision: requests.review). */
+    public function reduceLeg(User $user, MovementRequest $request): bool
+    {
+        return $this->allows($user, MovementPermission::REQUESTS_REVIEW);
+    }
+
     private function owns(User $user, MovementRequest $request): bool
     {
         return (int) $request->requester_id === (int) $user->id;

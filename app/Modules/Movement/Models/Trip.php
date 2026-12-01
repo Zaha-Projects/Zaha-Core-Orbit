@@ -9,8 +9,10 @@ use Illuminate\Database\Eloquent\Model;
  * A scheduled vehicle run (plan §7.8, §15.3). Datetimes are UTC. Trips are never deleted (§7.12):
  * they end as `cancelled`, `completed` or `merged`.
  *
- * Phase 5 implements only draft → scheduled, scheduled → draft and draft/scheduled → cancelled (Revision 6).
- * Publishing (Phase 6), merging (Phase 8) and execution (Phase 10) extend TRANSITIONS in their phases.
+ * Manual transitions: draft → scheduled, scheduled → draft, draft/scheduled → cancelled (Phase 5, Revision 6);
+ * scheduled → published, published → scheduled, published → cancelled (Phase 6). A published trip also drops to
+ * draft when its vehicle or driver is removed; that is a side effect of assignment, not a manual transition (§15.3).
+ * Merging (Phase 8) and execution (Phase 10) extend TRANSITIONS in their phases.
  */
 class Trip extends Model
 {
@@ -22,11 +24,18 @@ class Trip extends Model
     public const STATUS_CANCELLED = 'cancelled';
     public const STATUS_MERGED = 'merged';
 
-    /** Phase 5 transitions only (Revision 6). */
+    /** Manual transitions of Phases 5–6 (Revisions 6 and 10). */
     public const TRANSITIONS = [
         self::STATUS_DRAFT => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED],
-        self::STATUS_SCHEDULED => [self::STATUS_DRAFT, self::STATUS_CANCELLED],
+        self::STATUS_SCHEDULED => [self::STATUS_DRAFT, self::STATUS_PUBLISHED, self::STATUS_CANCELLED],
+        self::STATUS_PUBLISHED => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED],
     ];
+
+    /** Trips planning may still change (§15.3, Revision 10 item 16). */
+    public const EDITABLE_STATUSES = [self::STATUS_DRAFT, self::STATUS_SCHEDULED, self::STATUS_PUBLISHED];
+
+    /** Trips whose resources are reserved and every edit must leave valid (§13.5, §15.3). */
+    public const VALIDATED_STATUSES = [self::STATUS_SCHEDULED, self::STATUS_PUBLISHED];
 
     /** Trips whose blocked window makes the vehicle and driver busy (§13.1). */
     public const BLOCKING_STATUSES = [self::STATUS_SCHEDULED, self::STATUS_PUBLISHED, self::STATUS_IN_PROGRESS];
@@ -51,7 +60,7 @@ class Trip extends Model
     protected $fillable = [
         'reference_no', 'status', 'vehicle_id', 'driver_id', 'seat_capacity', 'planned_departure_at', 'planned_arrival_at',
         'pre_trip_buffer_minutes', 'post_trip_buffer_minutes', 'blocked_from', 'blocked_until', 'paired_trip_id',
-        'vehicle_waits_between', 'driver_waits_between', 'allows_join', 'booking_closes_at', 'estimated_distance_m',
+        'vehicle_waits_between', 'driver_waits_between', 'allows_join', 'booking_closes_at', 'booking_closes_manually', 'estimated_distance_m',
         'estimated_duration_s', 'route_source', 'merged_into_trip_id', 'published_at', 'published_by', 'cancelled_at',
         'cancelled_by', 'cancellation_reason', 'actual_departure_at', 'actual_arrival_at', 'driver_acknowledged_at', 'created_by',
     ];
@@ -68,6 +77,7 @@ class Trip extends Model
         'driver_waits_between' => 'boolean',
         'allows_join' => 'boolean',
         'booking_closes_at' => 'datetime',
+        'booking_closes_manually' => 'boolean',
         'published_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'actual_departure_at' => 'datetime',
@@ -91,6 +101,21 @@ class Trip extends Model
     public function isNonTerminal(): bool
     {
         return in_array($this->status, self::NON_TERMINAL_STATUSES, true);
+    }
+
+    /**
+     * Public joining is open (§10.2, Revision 10): the trip is published, joining is allowed on it and in the module,
+     * and the booking close time is still ahead.
+     */
+    public function isJoinable(?\DateTimeInterface $now = null): bool
+    {
+        $now ??= now();
+
+        return $this->status === self::STATUS_PUBLISHED
+            && $this->allows_join
+            && (bool) config('movement.booking.joining_enabled')
+            && $this->booking_closes_at !== null
+            && $this->booking_closes_at->getTimestamp() > $now->getTimestamp();
     }
 
     public function hasWindow(): bool

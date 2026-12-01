@@ -64,5 +64,10 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('movement-requests', function (Request $request) {
             return Limit::perMinute(10)->by('movement-requests|'.(optional($request->user())->id ?: $request->ip()));
         });
+
+        // Movement join and cancel writes (D20 booking part, Revision 10): 10 per minute per user.
+        RateLimiter::for('movement-bookings', function (Request $request) {
+            return Limit::perMinute(10)->by('movement-bookings|'.(optional($request->user())->id ?: $request->ip()));
+        });
     }
 }

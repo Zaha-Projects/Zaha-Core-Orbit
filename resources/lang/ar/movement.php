@@ -1,6 +1,6 @@
 <?php
 
-// Movement module: only the keys used by the screens built so far (Phases 3–5A).
+// Movement module: only the keys used by the screens built so far (Phases 3–6A).
 return [
     'nav' => [
         'group' => 'الحركة',
@@ -385,6 +385,8 @@ return [
         'deallocated' => 'أُلغي التخصيص على الرحلة من قِبل قسم الحركة.',
         'reallocated_to' => 'نُقل إلى الرحلة :trip.',
         'errors' => [
+            'joining_disabled' => 'النشر والانضمام متوقفان حاليًا.',
+            'close_after_departure' => 'لا يمكن أن يُغلق الحجز بعد موعد الانطلاق المخطط.',
             'not_found' => 'لم يتم العثور على الرحلة أو المحطة.',
             'not_editable' => 'يمكن تعديل الرحلات المسودّة أو المجدولة فقط.',
             'illegal_from' => 'لا يمكن نقل الرحلة من ":from" إلى ":to".',
@@ -441,6 +443,22 @@ return [
             'availability_not_checked' => 'لم يُتحقق بعد من توفر المركبة والسائق: الجدول الزمني للرحلة غير مكتمل.',
         ],
     ],
+    'bookings' => [
+        'errors' => [
+            'pax_range' => 'اختر من 1 إلى :max ركاب.',
+            'already_joined' => 'لديك حجز نشط على هذه الرحلة. ألغه لتحجز رحلة مختلفة.',
+            'not_joinable' => 'هذه الرحلة غير متاحة للحجز.',
+            'not_pending' => 'يمكن تأكيد أو رفض الحجز المعلّق فقط.',
+            'trip_not_published' => 'لم تعد الرحلة منشورة، لذا لا يمكن تأكيد الحجز.',
+            'comment_required' => 'التعليق مطلوب لرفض الحجز.',
+            'reason_required' => 'السبب مطلوب.',
+            'not_join_booking' => 'يمكن هنا إلغاء الحجوزات التي تمت بالانضمام إلى رحلة فقط.',
+            'trip_ended' => 'انتهت الرحلة، لذا لم يعد بالإمكان تعديل الحجز.',
+            'closed' => 'أُغلق الحجز على هذه الرحلة، لذا لا يمكن إلغاء الحجز من هنا. تواصل مع قسم الحركة.',
+            'reduce_range' => 'أدخل عدد ركاب لا يقل عن 1 وأقل من العدد الحالي :current.',
+            'reduce_below_allocation' => 'خُصّص :allocated راكبًا من هذا المقطع لرحلات. ألغِ تخصيصهم أولًا.',
+        ],
+    ],
     'trip_statuses' => [
         'draft' => 'مسودّة',
         'scheduled' => 'مجدولة',
@@ -461,6 +479,7 @@ return [
     ],
     'directions' => ['one_way' => 'ذهاب فقط', 'round_trip' => 'ذهاب وعودة'],
     'timeline_actions' => [
+        'request.leg_reduced' => 'خفّض قسم الحركة عدد الركاب',
         'request.created' => 'إنشاء الطلب',
         'request.updated' => 'تعديل الطلب',
         'request.submitted' => 'إرسال الطلب',

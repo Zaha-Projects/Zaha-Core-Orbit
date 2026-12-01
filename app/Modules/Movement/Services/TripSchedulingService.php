@@ -25,8 +25,10 @@ use Illuminate\Support\Facades\DB;
  * §15.3; Revision 6). Every write runs in MovementTransaction with row locks in the §5.2 order (request legs, trips,
  * vehicles, drivers) and re-validates under those locks; the caller's view of the data is never trusted.
  *
- * Phase 5 trip transitions: draft → scheduled, scheduled → draft, draft/scheduled → cancelled (Revision 6).
- * Any edit of a scheduled trip must leave it valid (§15.3); otherwise it is refused and nothing changes.
+ * Trip transitions: draft → scheduled, scheduled → draft, draft/scheduled → cancelled (Phase 5, Revision 6);
+ * scheduled → published, published → scheduled, published → cancelled (Phase 6, Revision 10). Draft, scheduled and
+ * published trips can be edited; any edit of a scheduled or published trip must leave it valid (§15.3), otherwise
+ * it is refused and nothing changes. Removing the vehicle or driver drops a scheduled or published trip to draft.
  * Authorization is done by the caller (TripPolicy). Notifications (§15.5, Revision 7) are written inside the same
  * transaction, so a refused change sends nothing; an edit that changes nothing sends nothing.
  */
@@ -143,7 +145,7 @@ class TripSchedulingService
             }
             $sent = $this->notifyIfRescheduled($trip, $actor, $fingerprint);
             $flagsChanged = array_intersect_key($new, array_flip(['allows_pickup', 'allows_drop_off'])) !== [];
-            if (! $sent && $flagsChanged && $trip->fresh()->status === Trip::STATUS_SCHEDULED) {
+            if (! $sent && $flagsChanged && in_array($trip->fresh()->status, Trip::VALIDATED_STATUSES, true)) {
                 $this->notifier->stopFlagsChanged($trip->fresh(), $stop->id, $actor); // Revision 7 item 6
             }
 
@@ -358,15 +360,22 @@ class TripSchedulingService
             }
 
             foreach (array_filter([$trip, $pair]) as $leg) {
-                if ($leg->status === Trip::STATUS_SCHEDULED && (! $leg->vehicle_id || ! $leg->driver_id)) {
-                    $leg->update(['status' => Trip::STATUS_DRAFT]); // §13.6, §15.3: resources released
-                    MovementAudit::record('trip.unscheduled', $leg, ['status' => Trip::STATUS_SCHEDULED], ['status' => Trip::STATUS_DRAFT, 'comment' => 'resource removed'], $actor->id);
+                if (in_array($leg->status, Trip::VALIDATED_STATUSES, true) && (! $leg->vehicle_id || ! $leg->driver_id)) {
+                    // §13.6, §15.3: resources released. A published trip is unpublished, keeps its bookings and loses
+                    // its booking close time (Revision 10 item 16).
+                    $from = $leg->status;
+                    $changes = ['status' => Trip::STATUS_DRAFT];
+                    if ($from === Trip::STATUS_PUBLISHED) {
+                        $changes += ['booking_closes_at' => null, 'booking_closes_manually' => false];
+                    }
+                    $leg->update($changes);
+                    MovementAudit::record($from === Trip::STATUS_PUBLISHED ? 'trip.unpublished' : 'trip.unscheduled', $leg, ['status' => $from], ['status' => Trip::STATUS_DRAFT, 'comment' => 'resource removed'], $actor->id);
                 }
             }
-            if ($trip->status === Trip::STATUS_SCHEDULED) {
+            if (in_array($trip->status, Trip::VALIDATED_STATUSES, true)) {
                 $this->assertValid($trip);
             }
-            if ($pair && $pair->status === Trip::STATUS_SCHEDULED) {
+            if ($pair && in_array($pair->status, Trip::VALIDATED_STATUSES, true)) {
                 $this->assertValid($pair);
             }
 
@@ -411,7 +420,7 @@ class TripSchedulingService
 
             // The span between the legs must be free for every waiting resource of a scheduled leg (§13.7).
             foreach ([$a, $b] as $trip) {
-                if ($trip->status === Trip::STATUS_SCHEDULED) {
+                if (in_array($trip->status, Trip::VALIDATED_STATUSES, true)) {
                     $this->assertValid($trip);
                 }
             }
@@ -439,7 +448,7 @@ class TripSchedulingService
     {
         return MovementTransaction::run(function () use ($trip, $actor) {
             [$trip, $pair, $legs] = $this->lockTripContext($trip);
-            $this->guardTransition($trip, Trip::STATUS_SCHEDULED);
+            $this->guardTransitionFrom($trip, Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED); // published → scheduled is unpublish()
             MovementTransaction::lockVehicles([$trip->vehicle_id, $pair?->vehicle_id]);
             MovementTransaction::lockDrivers([$trip->driver_id, $pair?->driver_id]);
             $this->assertValid($trip);
@@ -463,6 +472,100 @@ class TripSchedulingService
             $trip->update(['status' => Trip::STATUS_DRAFT]);
             MovementAudit::record('trip.unscheduled', $trip, ['status' => Trip::STATUS_SCHEDULED], ['status' => Trip::STATUS_DRAFT], $actor->id);
             $this->workflow->refreshFulfilmentForLegs($legs->keys());
+
+            return $trip;
+        });
+    }
+
+    /**
+     * scheduled → published (§15.3, Revision 10): every §13.5 check re-runs; the trip becomes visible and joinable
+     * (if allows_join). booking_closes_at becomes departure − close minutes unless the manager set it manually.
+     * Refused while movement.booking.joining_enabled is false.
+     */
+    public function publish(Trip $trip, User $actor): Trip
+    {
+        if (! config('movement.booking.joining_enabled')) {
+            throw new IllegalMovementTransition(__('movement.trips.errors.joining_disabled'));
+        }
+
+        return MovementTransaction::run(function () use ($trip, $actor) {
+            [$trip, $pair, $legs] = $this->lockTripContext($trip);
+            $this->guardTransitionFrom($trip, Trip::STATUS_SCHEDULED, Trip::STATUS_PUBLISHED);
+            MovementTransaction::lockVehicles([$trip->vehicle_id, $pair?->vehicle_id]);
+            MovementTransaction::lockDrivers([$trip->driver_id, $pair?->driver_id]);
+            $this->assertValid($trip);
+
+            $trip->update([
+                'status' => Trip::STATUS_PUBLISHED,
+                'published_at' => now(),
+                'published_by' => $actor->id,
+                'booking_closes_at' => $trip->booking_closes_manually ? $trip->booking_closes_at : $this->automaticBookingClose($trip),
+            ]);
+            MovementAudit::record('trip.published', $trip, ['status' => Trip::STATUS_SCHEDULED], ['status' => Trip::STATUS_PUBLISHED, 'booking_closes_at' => $this->timesForAudit(['at' => $trip->booking_closes_at])['at']], $actor->id);
+            $this->workflow->refreshFulfilmentForLegs($legs->keys());
+
+            return $trip;
+        });
+    }
+
+    /** published → scheduled (§15.3): existing bookings are kept; no new joins. Resources stay reserved. */
+    public function unpublish(Trip $trip, User $actor): Trip
+    {
+        return MovementTransaction::run(function () use ($trip, $actor) {
+            [$trip, , $legs] = $this->lockTripContext($trip);
+            $this->guardTransitionFrom($trip, Trip::STATUS_PUBLISHED, Trip::STATUS_SCHEDULED);
+
+            $trip->update(['status' => Trip::STATUS_SCHEDULED]);
+            MovementAudit::record('trip.unpublished', $trip, ['status' => Trip::STATUS_PUBLISHED], ['status' => Trip::STATUS_SCHEDULED], $actor->id);
+            $this->workflow->refreshFulfilmentForLegs($legs->keys());
+
+            return $trip;
+        });
+    }
+
+    /**
+     * Set the booking close time manually, or pass null to return to automatic (D4, Revision 10 item 4). A manual
+     * time must not be after the planned departure. An automatic time is departure − close minutes, applied now if
+     * the trip is published and from publication otherwise.
+     */
+    public function setBookingClose(Trip $trip, User $actor, ?CarbonInterface $closesAt): Trip
+    {
+        return MovementTransaction::run(function () use ($trip, $actor, $closesAt) {
+            $trip = MovementTransaction::lockTrips([$trip->id])->first() ?? throw new IllegalMovementTransition(__('movement.trips.errors.not_found'));
+            $this->assertEditable($trip);
+            $before = ['booking_closes_at' => $trip->booking_closes_at, 'manual' => $trip->booking_closes_manually];
+
+            if ($closesAt !== null) {
+                $closesAt = CarbonImmutable::instance($closesAt)->setTimezone('UTC');
+                if ($trip->planned_departure_at && $closesAt->gt($trip->planned_departure_at)) {
+                    throw new IllegalMovementTransition(__('movement.trips.errors.close_after_departure'));
+                }
+                $trip->update(['booking_closes_at' => $closesAt, 'booking_closes_manually' => true]);
+            } else {
+                $trip->update([
+                    'booking_closes_manually' => false,
+                    'booking_closes_at' => $trip->status === Trip::STATUS_PUBLISHED ? $this->automaticBookingClose($trip) : null,
+                ]);
+            }
+
+            MovementAudit::record('trip.booking_close_changed', $trip,
+                ['booking_closes_at' => $this->timesForAudit(['at' => $before['booking_closes_at']])['at'], 'manual' => $before['manual']],
+                ['booking_closes_at' => $this->timesForAudit(['at' => $trip->booking_closes_at])['at'], 'manual' => $trip->booking_closes_manually], $actor->id);
+
+            return $trip;
+        });
+    }
+
+    /** The manager's joining switch for one trip (Revision 10 item 5). Joining stays closed while not published. */
+    public function setAllowsJoin(Trip $trip, User $actor, bool $allowsJoin): Trip
+    {
+        return MovementTransaction::run(function () use ($trip, $actor, $allowsJoin) {
+            $trip = MovementTransaction::lockTrips([$trip->id])->first() ?? throw new IllegalMovementTransition(__('movement.trips.errors.not_found'));
+            $this->assertEditable($trip);
+            if ($trip->allows_join !== $allowsJoin) {
+                $trip->update(['allows_join' => $allowsJoin]);
+                MovementAudit::record('trip.allows_join_changed', $trip, ['allows_join' => ! $allowsJoin], ['allows_join' => $allowsJoin], $actor->id);
+            }
 
             return $trip;
         });
@@ -804,9 +907,21 @@ class TripSchedulingService
 
     private function assertEditable(Trip $trip): void
     {
-        if (! in_array($trip->status, [Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED], true)) {
+        if (! in_array($trip->status, Trip::EDITABLE_STATUSES, true)) {
             throw new IllegalMovementTransition(__('movement.trips.errors.not_editable'));
         }
+    }
+
+    /** A transition that must start from one specific status (the map alone allows several sources for a target). */
+    private function guardTransitionFrom(Trip $trip, string $from, string $to): void
+    {
+        if ($trip->status !== $from) {
+            throw new IllegalMovementTransition(__('movement.trips.errors.illegal_from', [
+                'from' => __('movement.trip_statuses.'.$trip->status),
+                'to' => __('movement.trip_statuses.'.$to),
+            ]));
+        }
+        $this->guardTransition($trip, $to);
     }
 
     private function guardTransition(Trip $trip, string $to): void
@@ -827,10 +942,10 @@ class TripSchedulingService
         }
     }
 
-    /** §15.3: an edit of a scheduled trip must leave it schedulable. */
+    /** §15.3: an edit of a scheduled or published trip must leave it valid. */
     private function assertStillValidIfScheduled(Trip $trip): void
     {
-        if ($trip->fresh()->status === Trip::STATUS_SCHEDULED) {
+        if (in_array($trip->fresh()->status, Trip::VALIDATED_STATUSES, true)) {
             $this->assertValid($trip);
         }
     }
@@ -873,7 +988,7 @@ class TripSchedulingService
     private function notifyIfRescheduled(Trip $trip, User $actor, array $before): bool
     {
         $trip = $trip->fresh();
-        if ($trip->status === Trip::STATUS_SCHEDULED && $this->stopFingerprint($trip) !== $before) {
+        if (in_array($trip->status, Trip::VALIDATED_STATUSES, true) && $this->stopFingerprint($trip) !== $before) {
             $this->notifier->tripRescheduled($trip, $actor);
 
             return true;
@@ -953,6 +1068,19 @@ class TripSchedulingService
             'estimated_duration_s' => $arrival->diffInSeconds($departure),
             'estimated_distance_m' => $distance,
         ]);
+
+        // Retiming a published trip moves an automatic booking close time with the departure (Revision 10 item 4).
+        if ($trip->status === Trip::STATUS_PUBLISHED && ! $trip->booking_closes_manually) {
+            $trip->update(['booking_closes_at' => $this->automaticBookingClose($trip)]);
+        }
+    }
+
+    /** departure − movement.booking.close_minutes_before_departure (D4); null without a departure. */
+    private function automaticBookingClose(Trip $trip): ?CarbonImmutable
+    {
+        return $trip->planned_departure_at
+            ? CarbonImmutable::instance($trip->planned_departure_at)->subMinutes((int) config('movement.booking.close_minutes_before_departure'))
+            : null;
     }
 
     /**

@@ -1,6 +1,6 @@
 <?php
 
-// Movement module: only the keys used by the screens built so far (Phases 3–5A).
+// Movement module: only the keys used by the screens built so far (Phases 3–6A).
 return [
     'nav' => [
         'group' => 'Movement',
@@ -385,6 +385,8 @@ return [
         'deallocated' => 'Released from the trip by the Movement Department.',
         'reallocated_to' => 'Moved to trip :trip.',
         'errors' => [
+            'joining_disabled' => 'Publishing and joining are switched off for now.',
+            'close_after_departure' => 'Booking cannot close after the planned departure.',
             'not_found' => 'The trip or stop was not found.',
             'not_editable' => 'Only draft or scheduled trips can be changed.',
             'illegal_from' => 'The trip cannot move from ":from" to ":to".',
@@ -441,6 +443,22 @@ return [
             'availability_not_checked' => 'Vehicle and driver availability has not been checked yet: the trip has no complete timetable.',
         ],
     ],
+    'bookings' => [
+        'errors' => [
+            'pax_range' => 'Choose between 1 and :max passengers.',
+            'already_joined' => 'You already have an active booking on this trip. Cancel it to book a different ride.',
+            'not_joinable' => 'This trip is not open for booking.',
+            'not_pending' => 'Only a pending booking can be confirmed or rejected.',
+            'trip_not_published' => 'The trip is no longer published, so the booking cannot be confirmed.',
+            'comment_required' => 'A comment is required to reject a booking.',
+            'reason_required' => 'A reason is required.',
+            'not_join_booking' => 'Only bookings made by joining a trip can be cancelled here.',
+            'trip_ended' => 'The trip has ended, so the booking can no longer be changed.',
+            'closed' => 'Booking for this trip has closed, so the booking can no longer be cancelled here. Contact the Movement Department.',
+            'reduce_range' => 'Enter a passenger count of at least 1 and below the current :current.',
+            'reduce_below_allocation' => ':allocated passengers of this leg are already allocated to trips. Release them first.',
+        ],
+    ],
     'trip_statuses' => [
         'draft' => 'Draft',
         'scheduled' => 'Scheduled',
@@ -461,6 +479,7 @@ return [
     ],
     'directions' => ['one_way' => 'One way', 'round_trip' => 'Round trip'],
     'timeline_actions' => [
+        'request.leg_reduced' => 'Passenger count reduced by the Movement Department',
         'request.created' => 'Request created',
         'request.updated' => 'Request edited',
         'request.submitted' => 'Request submitted',

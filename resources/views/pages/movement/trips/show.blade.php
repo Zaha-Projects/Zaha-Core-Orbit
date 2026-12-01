@@ -6,7 +6,7 @@
     $user = auth()->user();
     $local = fn ($value) => $value ? \App\Modules\Movement\Support\MovementTime::toLocal($value)->format('Y-m-d H:i') : '—';
     $editable = $user->can('plan', $trip) && in_array($trip->status, ['draft', 'scheduled'], true);
-    $canSchedule = $user->can('schedule', $trip) && $trip->canTransitionTo('scheduled');
+    $canSchedule = $user->can('schedule', $trip) && $trip->status === 'draft'; // published → scheduled is unpublish (6B)
     $canUnschedule = $user->can('unschedule', $trip) && $trip->status === 'scheduled';
     $canCancel = $user->can('cancel', $trip) && $trip->canTransitionTo('cancelled');
 @endphp

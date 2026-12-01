@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\ActivityEvaluation;
 use App\Modules\Events\Models\MonthlyActivity;
+use App\Modules\Movement\Models\Booking as MovementBooking;
 use App\Modules\Movement\Models\Driver as MovementDriver;
 use App\Modules\Movement\Models\Location as MovementLocation;
 use App\Modules\Movement\Models\MovementRequest;
@@ -11,6 +12,7 @@ use App\Modules\Movement\Models\Trip as MovementTrip;
 use App\Modules\Movement\Models\Unavailability as MovementUnavailability;
 use App\Modules\Movement\Models\Vehicle as MovementVehicle;
 use App\Modules\Movement\Models\VehicleType as MovementVehicleType;
+use App\Modules\Movement\Policies\BookingPolicy as MovementBookingPolicy;
 use App\Modules\Movement\Policies\DriverPolicy as MovementDriverPolicy;
 use App\Modules\Movement\Policies\LocationPolicy as MovementLocationPolicy;
 use App\Modules\Movement\Policies\MovementRequestPolicy;
@@ -35,6 +37,7 @@ class AuthServiceProvider extends ServiceProvider
         MovementLocation::class => MovementLocationPolicy::class,
         MovementRequest::class => MovementRequestPolicy::class,
         MovementTrip::class => MovementTripPolicy::class,
+        MovementBooking::class => MovementBookingPolicy::class,
     ];
 
     public function boot()

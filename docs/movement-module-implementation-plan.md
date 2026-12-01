@@ -221,6 +221,7 @@
 >     - every edit of a scheduled or published trip must leave it valid;
 >     - removing the vehicle or driver drops a scheduled or published trip to `draft`; a published trip is unpublished, keeps its bookings and loses its booking close time;
 >     - the rescheduled, flag-change and driver-change notices apply to published trips as they do to scheduled ones.
+> 17. **Leg reduction permission** (owner decision, 2026-12-01): `movement.requests.review`, through `MovementRequestPolicy::reduceLeg`. It changes approved demand, so it stays with the approver.
 >    - Every trip notification is written inside the operation's transaction, so a refused or rolled-back edit sends nothing.
 
 ## Labels
