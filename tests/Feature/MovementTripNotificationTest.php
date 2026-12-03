@@ -17,7 +17,8 @@ use Tests\TestCase;
 
 /**
  * Trip notifications and the fulfilment-drop notice (plan §15.3, §15.5, §8.5; Revisions 6 and 7): who receives each
- * one, when, with which link, and that a no-op or refused edit sends nothing.
+ * one, when, with which link, and that a no-op or refused edit sends nothing. Since 6B, bookers and request owners
+ * get the public trip page (Revision 10 item 10).
  * Database test — run only against a disposable database (CLAUDE.md, database safety).
  */
 class MovementTripNotificationTest extends TestCase
@@ -85,8 +86,8 @@ class MovementTripNotificationTest extends TestCase
         $driverNotice = $this->notices($driverUser, 'movement.trip.scheduled');
         $this->assertCount(1, $ownerNotice);
         $this->assertCount(1, $driverNotice);
-        $this->assertSame(route('movement.requests.show', $leg->movement_request_id), $ownerNotice->first()->action_url);
-        $this->assertNull($driverNotice->first()->action_url, 'Drivers have no trip page in Phase 5 (Revision 7).');
+        $this->assertSame(route('movement.published.show', $trip), $ownerNotice->first()->action_url, 'Trip notices link to the public trip page (Revision 10 item 10).');
+        $this->assertNull($driverNotice->first()->action_url, 'Drivers have no trip page until screen 14 (Revision 7).');
         $this->assertSame(['trip_scheduled', $trip->reference_no], [$ownerNotice->first()->meta['event'], $ownerNotice->first()->meta['reference_no']]);
         $this->assertStringContainsString('2030-01-15 08:00', $ownerNotice->first()->message);
         $this->assertCount(0, $this->notices($this->actor()));
@@ -147,7 +148,7 @@ class MovementTripNotificationTest extends TestCase
         }
         $this->assertCount(0, $this->notices($this->manager, 'movement.trip.cancelled'), 'The acting manager is not notified.');
         $this->assertSame(route('movement.trips.show', $trip), $this->notices($otherManager, 'movement.trip.cancelled')->first()->action_url);
-        $this->assertSame(route('movement.requests.show', $leg->movement_request_id), $this->notices($owner, 'movement.trip.cancelled')->first()->action_url);
+        $this->assertSame(route('movement.published.show', $trip), $this->notices($owner, 'movement.trip.cancelled')->first()->action_url, 'Revision 10 item 10.');
         $this->assertStringContainsString('Event postponed', $this->notices($owner, 'movement.trip.cancelled')->first()->message);
     }
 

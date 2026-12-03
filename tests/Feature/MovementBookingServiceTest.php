@@ -249,7 +249,8 @@ class MovementBookingServiceTest extends TestCase
     {
         $trip = $this->published();
         Carbon::setTestNow($this->local('2030-01-15 07:00'));
-        $this->refused(fn () => $this->join($trip, $this->user(), 1), __('movement.bookings.errors.not_joinable'));
+        // 6B: the closed case has its own message (screen 11 refusals: full, closed, already joined, joining disabled).
+        $this->refused(fn () => $this->join($trip, $this->user(), 1), __('movement.bookings.errors.join_closed'));
     }
 
     public function test_one_active_join_per_user_and_trip_and_rebooking_after_cancel(): void

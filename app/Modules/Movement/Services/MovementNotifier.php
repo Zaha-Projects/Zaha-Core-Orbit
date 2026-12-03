@@ -11,14 +11,16 @@ use App\Modules\Movement\Support\MovementPermission;
 use App\Modules\Movement\Support\MovementTime;
 use App\Services\NotificationService;
 use Illuminate\Support\Collection;
+use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 
 /**
  * Recipient resolution for Movement notifications (plan §15.5, Revisions 5 and 7). In-app only, via
  * NotificationService::notifyUsers. Text comes from resources/lang/{ar,en}/movement.php.
  *
- * Trip notifications (5A-2, Revision 7):
- * - links are per recipient: the planner for users who may open it, the request page for request owners, none for drivers;
- * - the acting user is never notified of their own action;
+ * Trip notifications (5A-2, Revision 7; 6B, Revisions 10–11):
+ * - links are per recipient: bookers and request owners get the public trip page (screen 10, Revision 10 item 10),
+ *   managers the planner, drivers none until screen 14; request notices keep the request page;
+ * - the acting user is never notified of their own action, except the booker's receipt for a join (Revision 11 item 1);
  * - callers send them inside the operation's transaction, so a refused change sends nothing.
  */
 class MovementNotifier
@@ -30,10 +32,18 @@ class MovementNotifier
     /**
      * Active users who can review requests. Spatie's permission() scope returns role and direct holders
      * but ignores per-user denials (User::hasPermissionTo), so every candidate is re-checked.
+     * The scope throws when the permission row does not exist (an install without MovementPermissionSeeder); then
+     * nobody holds it, so there is nobody to notify and the operation itself must not fail.
      */
     public function managers(): Collection
     {
-        return User::permission(MovementPermission::REQUESTS_REVIEW)->get()
+        try {
+            $candidates = User::permission(MovementPermission::REQUESTS_REVIEW)->get();
+        } catch (PermissionDoesNotExist) {
+            return collect();
+        }
+
+        return $candidates
             ->filter(fn (User $user) => $user->status === 'active' && $user->hasPermissionTo(MovementPermission::REQUESTS_REVIEW))
             ->values();
     }
@@ -135,7 +145,80 @@ class MovementNotifier
         }
     }
 
+    /** scheduled → published (§15.3, §15.5): the owners of the trip's request bookings. */
+    public function tripPublished(Trip $trip, User $actor): void
+    {
+        $bookings = $this->activeBookings($trip)->where('source', Booking::SOURCE_REQUEST);
+        $this->sendTrip($trip, $actor, 'movement.trip.published', 'trip_published', $this->bookingOwners($trip, $bookings));
+    }
+
+    /**
+     * A published trip dropped to draft because its vehicle or driver was removed (Revision 10 item 12): active
+     * bookers and request owners. A manual unpublish sends nothing.
+     */
+    public function tripUnpublished(Trip $trip, User $actor): void
+    {
+        $this->sendTrip($trip, $actor, 'movement.trip.unpublished', 'trip_unpublished', $this->bookingOwners($trip, $this->activeBookings($trip)));
+    }
+
+    /** The vehicle type changed on a scheduled or published trip (§15.3, Revision 10 item 12): active bookers. */
+    public function vehicleChanged(Trip $trip, User $actor): void
+    {
+        $type = $trip->vehicle?->vehicleType?->display_name ?? '—';
+        $this->sendTrip($trip, $actor, 'movement.trip.vehicle_changed', 'trip_vehicle_changed', $this->bookers($trip, $this->activeBookings($trip)), ['type' => $type]);
+    }
+
+    /**
+     * A user joined (§15.5, D5): the booker's receipt (an exception to the actor rule, Revision 11 item 1) and one
+     * notice per join to the managers, linked to the booking management list.
+     */
+    public function bookingCreated(Booking $booking, Trip $trip, User $actor): void
+    {
+        $span = $this->spanParams($booking);
+        $this->deliver($trip, 'movement.booking.created', $booking->status === Booking::STATUS_PENDING ? 'booking_pending' : 'booking_confirmed',
+            [[$actor, route('movement.published.show', $trip)]], $span);
+        $this->sendTrip($trip, $actor, 'movement.booking.created', 'booking_created_manager',
+            $this->managers()->map(fn (User $user) => [$user, route('movement.bookings.manage', ['trip' => $trip->reference_no])])->all(), $span);
+    }
+
+    /** pending → confirmed / rejected by the manager (§15.4, §15.5): the booker. */
+    public function bookingDecided(Booking $booking, Trip $trip, User $actor): void
+    {
+        $event = $booking->status === Booking::STATUS_CONFIRMED ? 'booking_decided_confirmed' : 'booking_decided_rejected';
+        $this->sendTrip($trip, $actor, 'movement.booking.decided', $event, $this->bookers($trip, collect([$booking])),
+            $this->spanParams($booking) + ['comment' => (string) $booking->decision_comment]);
+    }
+
+    /** A manager cancelled someone's booking (§15.5): the booker. */
+    public function bookingCancelledByManager(Booking $booking, Trip $trip, User $actor): void
+    {
+        $this->sendTrip($trip, $actor, 'movement.booking.cancelled', 'booking_cancelled', $this->bookers($trip, collect([$booking])),
+            $this->spanParams($booking) + ['reason' => (string) $booking->cancellation_reason]);
+    }
+
+    /** The manager reduced an approved leg's passengers (§11.6, Revision 10 item 12): the requester, linked to the request. */
+    public function legReduced(MovementRequest $request, \App\Modules\Movement\Models\MovementRequestLeg $leg, int $from, User $actor): void
+    {
+        $this->send($this->requester($request)->reject(fn (User $user) => $user->id === $actor->id), 'movement.request.leg_reduced', 'leg_reduced', $request,
+            ['from' => $from, 'to' => $leg->passenger_count, 'leg' => 'movement.requests.'.$leg->leg_type], ['leg']);
+    }
+
     // ------------------------------------------------------------------ internals
+
+    /** @return list<array{0: User, 1: ?string}> the bookers of $bookings, linked to the public trip page */
+    private function bookers(Trip $trip, Collection $bookings): array
+    {
+        return $bookings->map(fn (Booking $b) => $b->loadMissing('bookedBy')->bookedBy)->filter()
+            ->map(fn (User $user) => [$user, route('movement.published.show', $trip)])->values()->all();
+    }
+
+    /** @return array{passengers: int, pickup: string, dropoff: string} */
+    private function spanParams(Booking $booking): array
+    {
+        $booking->loadMissing(['pickupStop', 'dropoffStop']);
+
+        return ['passengers' => (int) $booking->passenger_count, 'pickup' => (string) $booking->pickupStop?->name, 'dropoff' => (string) $booking->dropoffStop?->name];
+    }
 
     private function requester(MovementRequest $request): Collection
     {
@@ -149,8 +232,8 @@ class MovementNotifier
     }
 
     /**
-     * Bookers and request owners. In Phase 5 every booking is a request booking booked for the requester, so both are
-     * the same people; the request page is their link unless they may open the planner.
+     * Bookers and request owners (for request bookings the booker is the requester). Their link is the public trip
+     * page (Revision 10 item 10), which they may open even when the trip is not published (Revision 11 item 2).
      *
      * @return list<array{0: User, 1: ?string}>
      */
@@ -162,7 +245,7 @@ class MovementNotifier
             $requestId = $booking->requestLeg?->movement_request_id;
             $owners = array_filter([$booking->bookedBy, $requestId ? MovementRequest::query()->find($requestId)?->requester : null]);
             foreach ($owners as $user) {
-                $entries[] = [$user, $this->tripLinkFor($user, $trip) ?? ($requestId ? route('movement.requests.show', $requestId) : null)];
+                $entries[] = [$user, route('movement.published.show', $trip)];
             }
         }
 
@@ -197,6 +280,16 @@ class MovementNotifier
                 $recipients[$user->id] = [$user, $url];
             }
         }
+        $this->deliver($trip, $type, $event, array_values($recipients), $extra);
+    }
+
+    /**
+     * Write the notices without the actor filter (sendTrip() applies it; the booker's receipt bypasses it).
+     *
+     * @param list<array{0: User, 1: ?string}> $recipients
+     */
+    private function deliver(Trip $trip, string $type, string $event, array $recipients, array $extra = []): void
+    {
         if ($recipients === []) {
             return;
         }
@@ -224,13 +317,18 @@ class MovementNotifier
         }
     }
 
-    private function send(Collection $users, string $type, string $event, MovementRequest $request): void
+    /** @param list<string> $translated keys of $extra whose values are lang keys, rendered in each viewer's locale */
+    private function send(Collection $users, string $type, string $event, MovementRequest $request, array $extra = [], array $translated = []): void
     {
         if ($users->isEmpty()) {
             return;
         }
 
-        $params = ['reference' => $request->reference_no];
+        $params = ['reference' => $request->reference_no] + $extra;
+        $rendered = $params;
+        foreach ($translated as $key) {
+            $rendered[$key] = __($params[$key]);
+        }
         $titleKey = 'movement.notifications.'.$event.'.title';
         $messageKey = 'movement.notifications.'.$event.'.message';
 
@@ -238,15 +336,15 @@ class MovementNotifier
         $this->notifications->notifyUsers(
             $users,
             $type,
-            __($titleKey, $params),
-            __($messageKey, $params),
+            __($titleKey, $rendered),
+            __($messageKey, $rendered),
             route('movement.requests.show', $request),
             [
                 'module' => 'movement',
                 'request_id' => $request->id,
                 'reference_no' => $request->reference_no,
                 'event' => $event,
-                'i18n' => ['title_key' => $titleKey, 'message_key' => $messageKey, 'replace' => $params, 'translated_replace_keys' => []],
+                'i18n' => ['title_key' => $titleKey, 'message_key' => $messageKey, 'replace' => $params, 'translated_replace_keys' => $translated],
             ]
         );
     }

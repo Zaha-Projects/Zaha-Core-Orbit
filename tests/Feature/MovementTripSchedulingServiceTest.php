@@ -534,7 +534,12 @@ class MovementTripSchedulingServiceTest extends TestCase
         $this->refused(fn () => $this->trips()->cancel($draft, $this->actor(), 'Again'));
         $this->refused(fn () => $this->trips()->addStop($draft, $this->actor(), ['name' => 'C']), __('movement.trips.errors.not_editable'));
 
-        $this->assertSame([Trip::STATUS_DRAFT => [Trip::STATUS_SCHEDULED, Trip::STATUS_CANCELLED], Trip::STATUS_SCHEDULED => [Trip::STATUS_DRAFT, Trip::STATUS_CANCELLED]], Trip::TRANSITIONS);
+        // Phase 6 (Revision 10) adds scheduled ⇄ published and published → cancelled; merging and execution come later.
+        $this->assertSame([
+            Trip::STATUS_DRAFT => [Trip::STATUS_SCHEDULED, Trip::STATUS_CANCELLED],
+            Trip::STATUS_SCHEDULED => [Trip::STATUS_DRAFT, Trip::STATUS_PUBLISHED, Trip::STATUS_CANCELLED],
+            Trip::STATUS_PUBLISHED => [Trip::STATUS_SCHEDULED, Trip::STATUS_CANCELLED],
+        ], Trip::TRANSITIONS);
     }
 
     // ------------------------------------------------------------------ stops (§7.9, §11.4)

@@ -89,6 +89,7 @@ class Trip extends Model
     public function driver() { return $this->belongsTo(Driver::class)->withTrashed(); }
     public function stops() { return $this->hasMany(TripStop::class, 'movement_trip_id')->orderBy('sequence'); }
     public function bookings() { return $this->hasMany(Booking::class, 'movement_trip_id'); }
+    public function countingBookings() { return $this->hasMany(Booking::class, 'movement_trip_id')->whereIn('status', Booking::COUNTING_STATUSES); }
     public function pairedTrip() { return $this->belongsTo(self::class, 'paired_trip_id'); }
     public function creator() { return $this->belongsTo(User::class, 'created_by'); }
     public function canceller() { return $this->belongsTo(User::class, 'cancelled_by'); }

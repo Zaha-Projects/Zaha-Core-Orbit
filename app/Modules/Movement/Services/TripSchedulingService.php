@@ -349,6 +349,15 @@ class TripSchedulingService
 
             $before = $trip->only(['vehicle_id', 'driver_id', 'seat_capacity', 'status']);
             $driversBefore = [$trip->id => $trip->driver_id] + ($pair ? [$pair->id => $pair->driver_id] : []);
+            // Revision 10 item 12: the vehicle type each scheduled or published leg had before the edit.
+            $typeOf = fn ($id) => $id ? $vehicles->get($id)?->vehicle_type_id : null;
+            $typesBefore = [];
+            foreach (array_filter([$trip, $pair]) as $leg) {
+                if (in_array($leg->status, Trip::VALIDATED_STATUSES, true) && $leg->vehicle_id) {
+                    $typesBefore[$leg->id] = $typeOf($leg->vehicle_id);
+                }
+            }
+            $unpublished = [];
             $trip->update(['vehicle_id' => $vehicleId, 'driver_id' => $driverId, 'seat_capacity' => $seats]);
 
             // §13.7: a resource that waits between paired legs must be the same on both legs.
@@ -370,6 +379,9 @@ class TripSchedulingService
                     }
                     $leg->update($changes);
                     MovementAudit::record($from === Trip::STATUS_PUBLISHED ? 'trip.unpublished' : 'trip.unscheduled', $leg, ['status' => $from], ['status' => Trip::STATUS_DRAFT, 'comment' => 'resource removed'], $actor->id);
+                    if ($from === Trip::STATUS_PUBLISHED) {
+                        $unpublished[$leg->id] = true;
+                    }
                 }
             }
             if (in_array($trip->status, Trip::VALIDATED_STATUSES, true)) {
@@ -383,6 +395,11 @@ class TripSchedulingService
             $this->workflow->refreshFulfilmentForLegs($legs->keys());
             foreach (array_filter([$trip, $pair]) as $leg) {
                 $this->notifier->driverChanged($leg->fresh(), $actor, $driversBefore[$leg->id] ?? null, $leg->driver_id);
+                if (isset($unpublished[$leg->id])) {
+                    $this->notifier->tripUnpublished($leg->fresh(), $actor); // Revision 10 item 12: resource loss only
+                } elseif (isset($typesBefore[$leg->id]) && $leg->vehicle_id && (int) $typeOf($leg->vehicle_id) !== (int) $typesBefore[$leg->id]) {
+                    $this->notifier->vehicleChanged($leg->fresh(), $actor);
+                }
             }
 
             return $trip->fresh();
@@ -503,12 +520,16 @@ class TripSchedulingService
             ]);
             MovementAudit::record('trip.published', $trip, ['status' => Trip::STATUS_SCHEDULED], ['status' => Trip::STATUS_PUBLISHED, 'booking_closes_at' => $this->timesForAudit(['at' => $trip->booking_closes_at])['at']], $actor->id);
             $this->workflow->refreshFulfilmentForLegs($legs->keys());
+            $this->notifier->tripPublished($trip, $actor);
 
             return $trip;
         });
     }
 
-    /** published → scheduled (§15.3): existing bookings are kept; no new joins. Resources stay reserved. */
+    /**
+     * published → scheduled (§15.3): existing bookings are kept; no new joins. Resources stay reserved. No notice
+     * (Revision 10 item 12): the bookings stand and the trip still runs.
+     */
     public function unpublish(Trip $trip, User $actor): Trip
     {
         return MovementTransaction::run(function () use ($trip, $actor) {
@@ -1076,7 +1097,7 @@ class TripSchedulingService
     }
 
     /** departure − movement.booking.close_minutes_before_departure (D4); null without a departure. */
-    private function automaticBookingClose(Trip $trip): ?CarbonImmutable
+    public function automaticBookingClose(Trip $trip): ?CarbonImmutable
     {
         return $trip->planned_departure_at
             ? CarbonImmutable::instance($trip->planned_departure_at)->subMinutes((int) config('movement.booking.close_minutes_before_departure'))

@@ -12,7 +12,10 @@ use App\Modules\Movement\Http\Controllers\Fleet\UnavailabilityController;
 use App\Modules\Movement\Http\Controllers\Fleet\VehicleController;
 use App\Modules\Movement\Http\Controllers\Fleet\VehicleTypeController;
 use App\Modules\Movement\Http\Controllers\AvailabilityController;
+use App\Modules\Movement\Http\Controllers\Bookings\BookingController;
+use App\Modules\Movement\Http\Controllers\Bookings\BookingDecisionController;
 use App\Modules\Movement\Http\Controllers\MovementDashboardController;
+use App\Modules\Movement\Http\Controllers\PublicTripController;
 use App\Modules\Movement\Http\Controllers\Requests\MovementRequestController;
 use App\Modules\Movement\Http\Controllers\Requests\MovementRequestReviewController;
 use App\Modules\Movement\Http\Controllers\Trips\TripPlanningController;
@@ -42,10 +45,11 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::delete('/{movementRequest}', [MovementRequestController::class, 'destroy'])->whereNumber('movementRequest')->middleware('throttle:movement-requests')->name('destroy');
         Route::post('/{movementRequest}/review', [MovementRequestReviewController::class, 'startReview'])->whereNumber('movementRequest')->name('review.start');
         Route::post('/{movementRequest}/decision', [MovementRequestReviewController::class, 'decide'])->whereNumber('movementRequest')->name('review.decide');
+        Route::post('/{movementRequest}/legs/{leg}/reduce', [MovementRequestReviewController::class, 'reduceLeg'])->whereNumber(['movementRequest', 'leg'])->name('legs.reduce');
     });
 
-    // Trips: route planner (Phase 5A-2, screen 8). trips.plan for planning; trips.publish for schedule/unschedule;
-    // trips.cancel for cancel (Revision 6). Publish/unpublish arrive in Phase 6.
+    // Trips: route planner (Phase 5A-2, screen 8). trips.plan for planning, the booking close time and the joining
+    // switch; trips.publish for schedule/unschedule and publish/unpublish (Phase 6); trips.cancel for cancel.
     Route::prefix('trips')->name('trips.')->group(function () {
         Route::get('/', [TripPlanningController::class, 'index'])->name('index');
         Route::post('/', [TripPlanningController::class, 'store'])->name('store');
@@ -56,6 +60,8 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::delete('/{trip}/stops/{stop}', [TripPlanningController::class, 'destroyStop'])->whereNumber(['trip', 'stop'])->name('stops.destroy');
         Route::put('/{trip}/timetable', [TripPlanningController::class, 'timetable'])->whereNumber('trip')->name('timetable');
         Route::put('/{trip}/seats', [TripPlanningController::class, 'seats'])->whereNumber('trip')->name('seats');
+        Route::put('/{trip}/booking-close', [TripPlanningController::class, 'bookingClose'])->whereNumber('trip')->name('booking-close');
+        Route::put('/{trip}/joining', [TripPlanningController::class, 'joining'])->whereNumber('trip')->name('joining');
         Route::put('/{trip}/assignment', [TripPlanningController::class, 'assign'])->whereNumber('trip')->name('assign');
         Route::post('/{trip}/pair', [TripPlanningController::class, 'pair'])->whereNumber('trip')->name('pair');
         Route::delete('/{trip}/pair', [TripPlanningController::class, 'unpair'])->whereNumber('trip')->name('unpair');
@@ -64,7 +70,30 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::post('/{trip}/allocations/{booking}/move', [TripPlanningController::class, 'reallocate'])->whereNumber(['trip', 'booking'])->name('allocations.move');
         Route::post('/{trip}/schedule', [TripPublicationController::class, 'schedule'])->whereNumber('trip')->name('schedule');
         Route::post('/{trip}/unschedule', [TripPublicationController::class, 'unschedule'])->whereNumber('trip')->name('unschedule');
+        Route::post('/{trip}/publish', [TripPublicationController::class, 'publish'])->whereNumber('trip')->name('publish');
+        Route::post('/{trip}/unpublish', [TripPublicationController::class, 'unpublish'])->whereNumber('trip')->name('unpublish');
         Route::post('/{trip}/cancel', [TripPublicationController::class, 'cancel'])->whereNumber('trip')->name('cancel');
+    });
+
+    // Published trips and joining (Phase 6, screens 10–11; R8: every authenticated active user). The minimal list is
+    // replaced by Phase 7's schedule (Revision 10 item 7). Join is throttled by movement-bookings (D20 booking part).
+    Route::prefix('published-trips')->name('published.')->group(function () {
+        Route::get('/', [PublicTripController::class, 'index'])->name('index');
+        Route::get('/suggestions', [PublicTripController::class, 'suggestions'])->name('suggestions');
+        Route::get('/{trip}', [PublicTripController::class, 'show'])->whereNumber('trip')->name('show');
+        Route::get('/{trip}/join', [BookingController::class, 'create'])->whereNumber('trip')->name('join');
+        Route::post('/{trip}/join', [BookingController::class, 'store'])->whereNumber('trip')->middleware('throttle:movement-bookings')->name('join.store');
+    });
+
+    // Bookings (screen 12): own bookings for everyone (own cancel throttled); management needs movement.bookings.manage
+    // (not throttled, §11.7).
+    Route::prefix('bookings')->name('bookings.')->group(function () {
+        Route::get('/', [BookingController::class, 'index'])->name('index');
+        Route::post('/{booking}/cancel', [BookingController::class, 'cancel'])->whereNumber('booking')->middleware('throttle:movement-bookings')->name('cancel');
+        Route::get('/manage', [BookingDecisionController::class, 'index'])->name('manage');
+        Route::post('/{booking}/confirm', [BookingDecisionController::class, 'confirm'])->whereNumber('booking')->name('confirm');
+        Route::post('/{booking}/reject', [BookingDecisionController::class, 'reject'])->whereNumber('booking')->name('reject');
+        Route::post('/{booking}/manager-cancel', [BookingDecisionController::class, 'cancel'])->whereNumber('booking')->name('manager-cancel');
     });
 
     Route::prefix('vehicle-types')->name('vehicle-types.')->group(function () {

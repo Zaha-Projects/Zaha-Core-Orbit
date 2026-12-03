@@ -364,7 +364,7 @@ class MovementTripHttpTest extends TestCase
     public function test_trip_writes_are_csrf_protected(): void
     {
         $writes = collect(Route::getRoutes()->getRoutes())->filter(fn ($r) => str_starts_with((string) $r->getName(), 'movement.trips.') && array_diff($r->methods(), ['GET', 'HEAD']) !== []);
-        $this->assertCount(16, $writes);
+        $this->assertCount(20, $writes); // 16 in Phase 5; Phase 6 adds publish, unpublish, booking-close and joining
         foreach ($writes as $route) {
             $this->assertContains('web', $route->gatherMiddleware(), $route->getName());
         }

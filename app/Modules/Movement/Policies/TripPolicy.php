@@ -3,6 +3,7 @@
 namespace App\Modules\Movement\Policies;
 
 use App\Models\User;
+use App\Modules\Movement\Models\Booking;
 use App\Modules\Movement\Models\Trip;
 use App\Modules\Movement\Support\MovementPermission;
 
@@ -13,7 +14,7 @@ use App\Modules\Movement\Support\MovementPermission;
  *   allows_join switch (Revision 10);
  * - trips.publish: schedule and unschedule, publish and unpublish (Phase 6A, Revision 10);
  * - trips.cancel: cancel.
- * Public trip pages and joining are BookingPolicy / authenticated-only (§14.1).
+ * Joining is BookingPolicy / authenticated-only (§14.1). The public trip page is viewPublic() (Revision 11 item 2).
  */
 class TripPolicy
 {
@@ -30,6 +31,21 @@ class TripPolicy
     public function view(User $user, Trip $trip): bool
     {
         return $this->viewAny($user);
+    }
+
+    /**
+     * Public trip page (screen 10). Published trips: every active user (§14.1). Other trips: users with a booking on it
+     * (any status; request bookings are booked for the requester), and users who may open the planner (Revision 11 item 2).
+     */
+    public function viewPublic(User $user, Trip $trip): bool
+    {
+        if ($user->status !== 'active') {
+            return false;
+        }
+
+        return $trip->status === Trip::STATUS_PUBLISHED
+            || $this->viewAny($user)
+            || Booking::query()->where('movement_trip_id', $trip->id)->where('booked_by_user_id', $user->id)->exists();
     }
 
     public function create(User $user): bool

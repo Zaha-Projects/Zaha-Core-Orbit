@@ -46,6 +46,12 @@ class BookingPolicy
         return ($user->status === 'active' && $this->owns($user, $booking)) || $this->manage($user);
     }
 
+    /** The booker's own cancel route (throttled, before booking closes; §11.7, §15.4). Managers use cancel() with a reason. */
+    public function cancelOwn(User $user, Booking $booking): bool
+    {
+        return $user->status === 'active' && $this->owns($user, $booking);
+    }
+
     /** Confirm or reject a pending booking (manager_approval mode, D5). */
     public function decide(User $user, Booking $booking): bool
     {

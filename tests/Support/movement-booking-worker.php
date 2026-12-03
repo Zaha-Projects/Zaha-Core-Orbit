@@ -6,7 +6,10 @@
  * one BookingService / TripSchedulingService operation and prints one JSON line with the outcome.
  *
  * Usage: php tests/Support/movement-booking-worker.php '<json>'
- *   {"op": "join|confirm|reduce|allocate", "start_at": <unix float>, "mode": "auto_confirm|manager_approval", ...op args}
+ *   {"op": "join|confirm|reduce|allocate|allocate_hold", "start_at": <unix float>, "mode": "auto_confirm|manager_approval", ...op args}
+ * Forced ordering (6B): "allocate_hold" allocates inside an outer transaction, so the leg lock is still held when it
+ * returns; it then creates the "signal" file, holds the lock for "hold_ms" and commits. A worker with "wait_for" starts
+ * its operation only once that file exists, so it runs while the lock is held and must wait for the commit.
  * Never run it outside the disposable test container.
  */
 
@@ -17,6 +20,7 @@ use App\Modules\Movement\Models\Trip;
 use App\Modules\Movement\Models\TripStop;
 use App\Modules\Movement\Services\BookingService;
 use App\Modules\Movement\Services\TripSchedulingService;
+use Illuminate\Support\Facades\DB;
 
 require __DIR__.'/../../vendor/autoload.php';
 $app = require __DIR__.'/../../bootstrap/app.php';
@@ -34,6 +38,24 @@ while (microtime(true) < (float) ($args['start_at'] ?? 0)) {
     usleep(1000);
 }
 
+if (isset($args['wait_for'])) {
+    $deadline = microtime(true) + 30;
+    while (! file_exists($args['wait_for']) && microtime(true) < $deadline) {
+        usleep(1000);
+    }
+}
+$startedAt = microtime(true);
+
+$allocate = fn () => app(TripSchedulingService::class)->allocateRequestLeg(
+    MovementRequestLeg::query()->findOrFail($args['leg']),
+    Trip::query()->findOrFail($args['trip']),
+    TripStop::query()->findOrFail($args['pickup']),
+    TripStop::query()->findOrFail($args['dropoff']),
+    (int) $args['pax'],
+    User::query()->findOrFail($args['user'])
+);
+$committedAt = null;
+
 try {
     $result = match ($args['op']) {
         'join' => app(BookingService::class)->join(
@@ -44,16 +66,22 @@ try {
         ),
         'confirm' => app(BookingService::class)->confirm(Booking::query()->findOrFail($args['booking']), User::query()->findOrFail($args['user'])),
         'reduce' => app(BookingService::class)->reduceLeg(MovementRequestLeg::query()->findOrFail($args['leg']), User::query()->findOrFail($args['user']), (int) $args['pax'], 'Fewer volunteers'),
-        'allocate' => app(TripSchedulingService::class)->allocateRequestLeg(
-            MovementRequestLeg::query()->findOrFail($args['leg']),
-            Trip::query()->findOrFail($args['trip']),
-            TripStop::query()->findOrFail($args['pickup']),
-            TripStop::query()->findOrFail($args['dropoff']),
-            (int) $args['pax'],
-            User::query()->findOrFail($args['user'])
-        ),
+        'allocate' => $allocate(),
+        'allocate_hold' => (function () use ($allocate, $args, &$committedAt) {
+            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'); // as MovementTransaction does at top level
+            DB::beginTransaction();
+            $booking = $allocate(); // joins the outer transaction: the leg and trip locks stay held
+            touch($args['signal']);
+            usleep(1000 * (int) $args['hold_ms']);
+            $committedAt = microtime(true);
+            DB::commit();
+
+            return $booking;
+        })(),
     };
-    echo json_encode(['ok' => true, 'id' => $result->id, 'late' => $late]), "\n";
+    $outcome = ['ok' => true, 'id' => $result->id];
 } catch (Throwable $e) {
-    echo json_encode(['ok' => false, 'class' => get_class($e), 'error' => $e->getMessage(), 'late' => $late]), "\n";
+    $outcome = ['ok' => false, 'class' => get_class($e), 'error' => $e->getMessage()];
 }
+$timing = isset($args['wait_for']) || $args['op'] === 'allocate_hold' ? ['started_at' => $startedAt, 'finished_at' => microtime(true), 'committed_at' => $committedAt] : [];
+echo json_encode($outcome + $timing + ['late' => $late]), "\n";

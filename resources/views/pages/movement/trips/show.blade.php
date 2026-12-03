@@ -5,9 +5,12 @@
 @php
     $user = auth()->user();
     $local = fn ($value) => $value ? \App\Modules\Movement\Support\MovementTime::toLocal($value)->format('Y-m-d H:i') : '—';
-    $editable = $user->can('plan', $trip) && in_array($trip->status, ['draft', 'scheduled'], true);
-    $canSchedule = $user->can('schedule', $trip) && $trip->status === 'draft'; // published → scheduled is unpublish (6B)
+    $editable = $user->can('plan', $trip) && in_array($trip->status, \App\Modules\Movement\Models\Trip::EDITABLE_STATUSES, true); // §15.3, Revision 10 item 16
+    $canSchedule = $user->can('schedule', $trip) && $trip->status === 'draft'; // published → scheduled is unpublish
     $canUnschedule = $user->can('unschedule', $trip) && $trip->status === 'scheduled';
+    $canPublish = $user->can('publish', $trip) && $trip->status === 'scheduled';
+    $canUnpublish = $user->can('unpublish', $trip) && $trip->status === 'published';
+    $joiningEnabled = (bool) config('movement.booking.joining_enabled');
     $canCancel = $user->can('cancel', $trip) && $trip->canTransitionTo('cancelled');
 @endphp
 
@@ -20,7 +23,10 @@
         <div class="card-body">
             <div class="d-flex justify-content-between gap-2 flex-wrap mb-3">
                 <div>@include('pages.movement.trips._status', ['trip' => $trip])</div>
-                <a class="small" href="{{ route('movement.trips.index') }}"><i class="fas fa-list"></i> {{ __('movement.trips.title') }}</a>
+                <div class="d-flex gap-3 small">
+                    @if($trip->status === 'published')<a href="{{ route('movement.published.show', $trip) }}"><i class="fas fa-eye"></i> {{ __('movement.trips.public_page') }}</a>@endif
+                    <a href="{{ route('movement.trips.index') }}"><i class="fas fa-list"></i> {{ __('movement.trips.title') }}</a>
+                </div>
             </div>
             <dl class="row mb-0 small">
                 <dt class="col-6 col-md-3">{{ __('movement.trips.departure') }}</dt><dd class="col-6 col-md-3">{{ $local($trip->planned_departure_at) }}</dd>
@@ -37,8 +43,9 @@
     </div>
 
     @include('pages.movement.trips._conflicts')
+    @include('pages.movement.trips._publication')
 
-    @if($canSchedule || $canUnschedule || $canCancel)
+    @if($canSchedule || $canUnschedule || $canPublish || $canUnpublish || $canCancel)
         <div class="card event-card mb-4">
             <div class="card-body d-flex flex-column gap-3">
                 <h2 class="event-section-title mb-0"><i class="fas fa-flag-checkered"></i> {{ __('movement.trips.actions') }}</h2>
@@ -46,11 +53,19 @@
                     @if($canSchedule)
                         <form method="POST" action="{{ route('movement.trips.schedule', $trip) }}">@csrf<button class="btn btn-success" {{ $conflicts ? 'disabled' : '' }}>{{ __('movement.trips.schedule') }}</button></form>
                     @endif
+                    @if($canPublish)
+                        <form method="POST" action="{{ route('movement.trips.publish', $trip) }}" data-confirm="{{ __('movement.trips.confirm_publish') }}">@csrf<button class="btn btn-success" {{ $conflicts || ! $joiningEnabled ? 'disabled' : '' }}><i class="fas fa-bullhorn"></i> {{ __('movement.trips.publish') }}</button></form>
+                    @endif
+                    @if($canUnpublish)
+                        <form method="POST" action="{{ route('movement.trips.unpublish', $trip) }}" data-confirm="{{ __('movement.trips.confirm_unpublish') }}">@csrf<button class="btn btn-outline-warning">{{ __('movement.trips.unpublish') }}</button></form>
+                    @endif
                     @if($canUnschedule)
                         <form method="POST" action="{{ route('movement.trips.unschedule', $trip) }}" data-confirm="{{ __('movement.trips.confirm_unschedule') }}">@csrf<button class="btn btn-outline-warning">{{ __('movement.trips.unschedule') }}</button></form>
                     @endif
                 </div>
                 @if($canSchedule && $conflicts)<div class="form-text">{{ __('movement.trips.schedule_blocked') }}</div>@endif
+                @if($canPublish && $conflicts)<div class="form-text">{{ __('movement.trips.publish_blocked') }}</div>@endif
+                @if($canPublish && ! $joiningEnabled)<div class="form-text">{{ __('movement.trips.errors.joining_disabled') }}</div>@endif
                 @if($canCancel)
                     <form method="POST" action="{{ route('movement.trips.cancel', $trip) }}" class="row g-2 align-items-end" data-confirm="{{ __('movement.trips.confirm_cancel') }}">
                         @csrf

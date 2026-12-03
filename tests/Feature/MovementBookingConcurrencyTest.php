@@ -217,4 +217,36 @@ class MovementBookingConcurrencyTest extends TestCase
         }
         fwrite(STDERR, "\n[leg race winners: ".implode(', ', $outcomes)."]\n");
     }
+
+    /**
+     * The ordering the random race never produced (6A report): the allocation takes the leg lock first and holds it,
+     * then the reduction runs. The reduction must wait for the lock and then be refused below the new allocation.
+     */
+    public function test_a_reduction_waiting_behind_an_allocation_is_refused_below_the_new_allocation(): void
+    {
+        $leg = $this->approvedLeg(10, '2030-01-15 12:00');
+        $trip = $this->tripWithStops(['A', 'B'], 20);
+        [$from, $to] = [$this->stopAt($trip, 1), $this->stopAt($trip, 2)];
+        $this->trips()->allocateRequestLeg($leg, $trip, $from, $to, 4, $this->actor()); // allocated 4 of 10
+        $manager = $this->user();
+        $signal = sys_get_temp_dir().'/movement-leg-lock-'.Str::uuid();
+
+        try {
+            [$allocation, $reduction] = $this->parallel([
+                ['op' => 'allocate_hold', 'leg' => $leg->id, 'trip' => $trip->id, 'pickup' => $from->id, 'dropoff' => $to->id, 'pax' => 4, 'user' => $manager->id, 'signal' => $signal, 'hold_ms' => 3000],
+                ['op' => 'reduce', 'leg' => $leg->id, 'user' => $manager->id, 'pax' => 6, 'wait_for' => $signal],
+            ]);
+        } finally {
+            @unlink($signal);
+        }
+
+        $this->assertTrue($allocation['ok'], 'The allocation holding the lock succeeds: '.json_encode($allocation));
+        $this->assertFalse($reduction['ok'], 'The reduction must be refused.');
+        $this->assertSame(__('movement.bookings.errors.reduce_below_allocation', ['allocated' => 8]), $reduction['error'], 'Refused against the new allocation (8), not the old one (4).');
+        $this->assertGreaterThanOrEqual($allocation['committed_at'], $reduction['finished_at'], 'The reduction finished only after the allocation committed.');
+        $this->assertGreaterThan(2.0, $reduction['finished_at'] - $reduction['started_at'], 'The reduction started while the lock was held and waited for it.');
+
+        $this->assertSame(10, MovementRequestLeg::query()->find($leg->id)->passenger_count);
+        $this->assertSame(8, (int) Booking::query()->where('request_leg_id', $leg->id)->where('status', Booking::STATUS_CONFIRMED)->sum('passenger_count'));
+    }
 }

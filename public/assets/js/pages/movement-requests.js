@@ -1,4 +1,5 @@
-/* Movement request form (Phase 4): return-leg toggle and the indicative availability panel. */
+/* Movement request form (Phase 4): return-leg toggle and the indicative availability panel.
+   Phase 6: the suggested published trips for each leg (saved locations only; Revision 10 item 11). */
 (function () {
     'use strict';
 
@@ -72,4 +73,89 @@
         }
     });
     load();
+
+    // Suggested published trips (§8.2, Phase 6): one request per visible leg with both ends at saved locations.
+    var suggestions = document.querySelector('[data-suggestions-panel]');
+    var suggestionsBody = suggestions ? suggestions.querySelector('[data-suggestions-body]') : null;
+    var suggestionLabels = labels.suggestions || {};
+    var suggestionTimer = null;
+    var suggestionRun = 0;
+
+    function legFields(type) {
+        return {
+            type: type,
+            origin: form.querySelector('#' + type + '-origin-location'),
+            destination: form.querySelector('#' + type + '-destination-location'),
+            arrival: form.querySelector('[data-availability-arrival="' + type + '"]'),
+            passengers: form.querySelector('[data-availability-passengers="' + type + '"]')
+        };
+    }
+
+    function legReady(leg) {
+        return leg.origin && leg.destination && leg.arrival && !leg.origin.disabled
+            && leg.origin.value && leg.destination.value && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(leg.arrival.value);
+    }
+
+    function renderSuggestions(results) {
+        var html = results.map(function (result) {
+            var title = '<div class="fw-semibold mt-2">' + text(suggestionLabels[result.type] || result.type) + '</div>';
+            if (!result.trips.length) {
+                return title + '<div>' + text(suggestionLabels.none) + '</div>';
+            }
+            return title + result.trips.map(function (trip) {
+                return '<div class="border rounded p-2 mt-1"><div><strong>' + text(trip.reference) + '</strong> · ' + text(trip.pickup) + ' ' + text(trip.pickup_at || '')
+                    + ' → ' + text(trip.dropoff) + ' ' + text(trip.dropoff_at || '') + '</div><div>' + text((trip.vehicle_type || '—') + ' · ' + (suggestionLabels.seats || '').replace(':count', trip.free_seats))
+                    + ' · <a href="' + encodeURI(trip.url) + '">' + text(suggestionLabels.open) + '</a></div></div>';
+            }).join('');
+        }).join('');
+        suggestionsBody.innerHTML = html || text(suggestionLabels.saved_only);
+    }
+
+    function loadSuggestions() {
+        var legs = ['outbound', 'return'].map(legFields).filter(legReady);
+        var run = ++suggestionRun;
+        if (!legs.length) {
+            suggestionsBody.innerHTML = text(suggestionLabels.saved_only);
+            return;
+        }
+        suggestionsBody.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ' + text(labels.loading);
+        Promise.all(legs.map(function (leg) {
+            var url = new URL(suggestions.getAttribute('data-endpoint'), window.location.origin);
+            url.searchParams.set('origin_location_id', leg.origin.value);
+            url.searchParams.set('destination_location_id', leg.destination.value);
+            url.searchParams.set('required_arrival_at', leg.arrival.value);
+            if (leg.passengers && leg.passengers.value) {
+                url.searchParams.set('passenger_count', leg.passengers.value);
+            }
+            return fetch(url.toString(), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+                .then(function (response) { if (!response.ok) { throw new Error(response.status); } return response.json(); })
+                .then(function (data) { return { type: leg.type, trips: data.trips || [] }; });
+        })).then(function (results) {
+            if (run === suggestionRun) {
+                renderSuggestions(results);
+            }
+        }).catch(function () {
+            if (run === suggestionRun) {
+                suggestionsBody.innerHTML = text(labels.error);
+            }
+        });
+    }
+
+    function scheduleSuggestions() {
+        window.clearTimeout(suggestionTimer);
+        suggestionTimer = window.setTimeout(loadSuggestions, 400);
+    }
+
+    if (suggestionsBody) {
+        ['outbound', 'return'].map(legFields).forEach(function (leg) {
+            [leg.origin, leg.destination, leg.arrival, leg.passengers].forEach(function (field) {
+                if (field) {
+                    field.addEventListener('change', scheduleSuggestions);
+                    field.addEventListener('input', scheduleSuggestions);
+                }
+            });
+        });
+        direction.addEventListener('change', scheduleSuggestions);
+        loadSuggestions();
+    }
 })();

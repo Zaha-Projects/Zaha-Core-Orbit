@@ -47,6 +47,21 @@
                     <dt class="col-6 col-md-3">{{ __('movement.requests.preferred_departure_at') }}</dt><dd class="col-6 col-md-3">{{ $local($leg->preferred_departure_at) }}</dd>
                     @if($leg->notes)<dt class="col-12 col-md-3">{{ __('movement.requests.notes') }}</dt><dd class="col-12 col-md-9">{{ $leg->notes }}</dd>@endif
                 </dl>
+                @if($movementRequest->status === 'approved' && $leg->passenger_count > 1 && $user->can('reduceLeg', $movementRequest))
+                    {{-- §11.6, Revisions 9–10: manager only, reason required; refused below the leg's current allocation. --}}
+                    <form method="POST" action="{{ route('movement.requests.legs.reduce', [$movementRequest, $leg]) }}" class="row g-2 align-items-end mt-2" data-reduce-leg="{{ $leg->id }}">
+                        @csrf
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="reduce-{{ $leg->id }}">{{ __('movement.requests.reduce_to') }}</label>
+                            <input class="form-control form-control-sm" id="reduce-{{ $leg->id }}" type="number" name="passenger_count" min="1" max="{{ $leg->passenger_count - 1 }}" required>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small" for="reduce-reason-{{ $leg->id }}">{{ __('movement.requests.reduce_reason') }}</label>
+                            <input class="form-control form-control-sm" id="reduce-reason-{{ $leg->id }}" name="reason" maxlength="2000" required>
+                        </div>
+                        <div class="col-6 col-md-3"><button class="btn btn-sm btn-outline-warning w-100">{{ __('movement.requests.reduce') }}</button></div>
+                    </form>
+                @endif
                 @if($movementRequest->status === 'approved' && $user->can('create', \App\Modules\Movement\Models\Trip::class))
                     {{-- §9.1 step 1: plan a draft trip from this leg (its origin and destination become the first stops). --}}
                     <form method="POST" action="{{ route('movement.trips.store') }}" class="mt-2">@csrf<input type="hidden" name="request_leg_id" value="{{ $leg->id }}"><button class="btn btn-sm btn-outline-primary"><i class="fas fa-map-location-dot"></i> {{ __('movement.trips.plan_trip') }}</button></form>

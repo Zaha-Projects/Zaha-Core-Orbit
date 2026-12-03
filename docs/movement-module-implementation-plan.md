@@ -223,6 +223,13 @@
 >     - the rescheduled, flag-change and driver-change notices apply to published trips as they do to scheduled ones.
 > 17. **Leg reduction permission** (owner decision, 2026-12-01): `movement.requests.review`, through `MovementRequestPolicy::reduceLeg`. It changes approved demand, so it stays with the approver.
 >    - Every trip notification is written inside the operation's transaction, so a refused or rolled-back edit sends nothing.
+>
+> **Revision 11 (2026-12-03), owner-approved, recorded before 6B coding:**
+> 1. **Booker's receipt** (§15.5 vs Revision 7 item 6). In Phase 6 the booker is always the user who joins, so "the actor is never notified" would cancel the §15.5 booker confirmation. **Decision:** `movement.booking.created` goes to the booker as an explicit exception to the actor rule (in `manager_approval` mode it tells them the booking is pending). Managers still get one notice per join (D5), and the actor rule applies to every other notice.
+> 2. **Public trip page of a trip that is not published** (screen 10; Revision 10 item 10 links trip notices there, including for scheduled, unpublished and cancelled trips). **Decision:**
+>    - a published trip's page is open to every active user;
+>    - any other trip's page is open only to users with a booking on it (any status), the owners of its request bookings, and users who may open the planner (`TripPolicy::view`); everyone else gets 404;
+>    - those users see the status, stops, times and their own bookings, with no join form. The D7 rule (no driver, booker, fleet number or plate) applies to every public page.
 
 ## Labels
 

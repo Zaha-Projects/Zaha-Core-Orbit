@@ -13,6 +13,8 @@ use App\Modules\Movement\Http\Requests\Trips\ReallocateBookingRequest;
 use App\Modules\Movement\Http\Requests\Trips\RemoveTripStopRequest;
 use App\Modules\Movement\Http\Requests\Trips\ReorderTripStopsRequest;
 use App\Modules\Movement\Http\Requests\Trips\StoreTripRequest;
+use App\Modules\Movement\Http\Requests\Trips\TripBookingCloseRequest;
+use App\Modules\Movement\Http\Requests\Trips\TripJoiningRequest;
 use App\Modules\Movement\Http\Requests\Trips\TripSeatCapacityRequest;
 use App\Modules\Movement\Http\Requests\Trips\TripTimetableRequest;
 use App\Modules\Movement\Http\Requests\Trips\UnpairTripRequest;
@@ -40,8 +42,8 @@ use Illuminate\Validation\Rule;
  */
 class TripPlanningController extends Controller
 {
-    /** Statuses a trip can have in Phase 5 (Revision 6). */
-    public const LISTED_STATUSES = [Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED, Trip::STATUS_CANCELLED];
+    /** Statuses a trip can have up to Phase 6 (Revisions 6 and 10). */
+    public const LISTED_STATUSES = [Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED, Trip::STATUS_PUBLISHED, Trip::STATUS_CANCELLED];
 
     public function __construct(
         private TripSchedulingService $trips,
@@ -120,6 +122,18 @@ class TripPlanningController extends Controller
     public function assign(AssignTripRequest $request, Trip $trip)
     {
         return $this->run($trip, fn () => $this->trips->assign($trip, $request->user(), $request->vehicleId(), $request->driverId(), $request->seatCapacity()));
+    }
+
+    /** The booking close time: manual, or back to automatic (D4, Revision 10 item 4). */
+    public function bookingClose(TripBookingCloseRequest $request, Trip $trip)
+    {
+        return $this->run($trip, fn () => $this->trips->setBookingClose($trip, $request->user(), $request->closesAt()));
+    }
+
+    /** The per-trip joining switch (Revision 10 item 5). */
+    public function joining(TripJoiningRequest $request, Trip $trip)
+    {
+        return $this->run($trip, fn () => $this->trips->setAllowsJoin($trip, $request->user(), $request->boolean('allows_join')));
     }
 
     public function pair(PairTripRequest $request, Trip $trip)
@@ -202,7 +216,7 @@ class TripPlanningController extends Controller
             ? (float) $s->latitude.','.(float) $s->longitude
             : GoogleMaps::locationQuery($s->maps_url, $s->name, $s->address))->all();
 
-        $otherTrips = Trip::query()->whereIn('status', [Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED])->whereKeyNot($trip->id)
+        $otherTrips = Trip::query()->whereIn('status', Trip::EDITABLE_STATUSES)->whereKeyNot($trip->id)
             ->with('stops')->orderByDesc('id')->limit(50)->get();
 
         return [
@@ -219,6 +233,7 @@ class TripPlanningController extends Controller
             'otherTrips' => $otherTrips,
             'mapsUrl' => GoogleMaps::directionsUrl($places),
             'embedUrl' => GoogleMaps::directionsEmbedUrl($places),
+            'automaticClose' => $this->trips->automaticBookingClose($trip),
         ];
     }
 

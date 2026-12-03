@@ -77,6 +77,14 @@
                         <div data-availability-body class="small text-muted">{{ __('movement.requests.availability.hint', ['hours' => $indicativeHours]) }}</div>
                     </div>
                 </div>
+                {{-- §8.2, Revision 10 item 11: published trips serving both saved locations in order, on the leg's date. --}}
+                <div class="card event-card mt-3" data-suggestions-panel data-endpoint="{{ route('movement.published.suggestions') }}">
+                    <div class="card-body">
+                        <h2 class="event-section-title"><i class="fas fa-bus-simple"></i> {{ __('movement.requests.suggestions.title') }}</h2>
+                        <p class="small text-muted mb-2">{{ __('movement.requests.suggestions.hint') }}</p>
+                        <div data-suggestions-body class="small text-muted">{{ __('movement.requests.suggestions.saved_only') }}</div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -99,6 +107,14 @@
         'loading' => __('movement.requests.availability.loading'),
         'error' => __('movement.requests.availability.error'),
         'empty' => __('movement.requests.availability.empty'),
+        'suggestions' => [
+            'none' => __('movement.requests.suggestions.none'),
+            'saved_only' => __('movement.requests.suggestions.saved_only'),
+            'seats' => __('movement.requests.suggestions.seats'),
+            'open' => __('movement.requests.suggestions.open'),
+            'outbound' => __('movement.requests.outbound'),
+            'return' => __('movement.requests.return'),
+        ],
     ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
     <script src="{{ \App\Support\AssetVersion::url('assets/js/pages/movement-requests.js') }}"></script>
 @endpush

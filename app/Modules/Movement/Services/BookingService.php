@@ -27,13 +27,15 @@ use Illuminate\Database\QueryException;
  *
  * Only join bookings are cancelled here; request bookings are released through TripSchedulingService::deallocate()
  * (they change fulfilment) or by cancelling the request. Manager-created bookings are Phase 10 (Revision 10 item 8).
- * Authorization is done by the caller (BookingPolicy, MovementRequestPolicy). Notifications arrive in 6B.
+ * Authorization is done by the caller (BookingPolicy, MovementRequestPolicy). Notifications (6B, §15.5, Revisions
+ * 10–11) are written inside the same transaction, so a refused operation sends nothing.
  */
 class BookingService
 {
     public function __construct(
         private SeatCapacityService $seats,
         private MovementRequestWorkflow $workflow,
+        private MovementNotifier $notifier,
     ) {
     }
 
@@ -85,6 +87,7 @@ class BookingService
                     'client_token' => $clientToken,
                 ]);
                 MovementAudit::record('booking.joined', $booking, null, $booking->only(['movement_trip_id', 'pickup_stop_id', 'dropoff_stop_id', 'passenger_count', 'status']), $user->id);
+                $this->notifier->bookingCreated($booking, $trip, $user);
 
                 return $booking;
             });
@@ -116,6 +119,7 @@ class BookingService
 
             $booking->update(['status' => Booking::STATUS_CONFIRMED, 'decided_by' => $manager->id, 'decided_at' => now()]);
             MovementAudit::record('booking.confirmed', $booking, ['status' => Booking::STATUS_PENDING], ['status' => Booking::STATUS_CONFIRMED], $manager->id);
+            $this->notifier->bookingDecided($booking, $trip, $manager);
 
             return $booking;
         });
@@ -130,13 +134,14 @@ class BookingService
         }
 
         return MovementTransaction::run(function () use ($booking, $manager, $comment) {
-            [$booking] = $this->lockBooking($booking);
+            [$booking, $trip] = $this->lockBooking($booking);
             if ($booking->status !== Booking::STATUS_PENDING) {
                 throw new IllegalMovementTransition(__('movement.bookings.errors.not_pending'));
             }
 
             $booking->update(['status' => Booking::STATUS_REJECTED, 'decided_by' => $manager->id, 'decided_at' => now(), 'decision_comment' => $comment]);
             MovementAudit::record('booking.rejected', $booking, ['status' => Booking::STATUS_PENDING], ['status' => Booking::STATUS_REJECTED, 'comment' => $comment], $manager->id);
+            $this->notifier->bookingDecided($booking, $trip, $manager);
 
             return $booking;
         });
@@ -172,6 +177,9 @@ class BookingService
             $old = $booking->status;
             $booking->update(['status' => Booking::STATUS_CANCELLED, 'cancelled_by' => $actor->id, 'cancelled_at' => now(), 'cancellation_reason' => $reason === '' ? null : $reason]);
             MovementAudit::record('booking.cancelled', $booking, ['status' => $old], ['status' => Booking::STATUS_CANCELLED, 'comment' => $reason === '' ? null : $reason], $actor->id);
+            if ($asManager) {
+                $this->notifier->bookingCancelledByManager($booking, $trip, $actor); // §15.5; nothing when the manager is the booker
+            }
 
             return $booking;
         });
@@ -211,12 +219,86 @@ class BookingService
             $leg->update(['passenger_count' => $passengers]);
             MovementAudit::record('request.leg_reduced', $request, ['leg_id' => $leg->id, 'passenger_count' => $old], ['leg_id' => $leg->id, 'passenger_count' => $passengers, 'comment' => $reason], $manager->id);
             $this->workflow->refreshFulfilment($request);
+            $this->notifier->legReduced($request, $leg, $old, $manager);
 
             return $leg;
         });
     }
 
+    // ------------------------------------------------------------------ read side (screens 10–12, §11.2)
+
+    /** @return array<int, int> section → load from the trip's counting bookings (§11.1); [] without two stops */
+    public function loads(Trip $trip): array
+    {
+        $stops = $trip->relationLoaded('stops') ? $trip->stops : $trip->stops()->get();
+
+        return $stops->count() < 2 ? [] : $this->seats->loads($stops->count(), $this->countingSpans($trip, $stops->pluck('sequence', 'id')));
+    }
+
+    /** @return array<int, array<int, int>> free seats [pickup sequence][drop-off sequence]; [] without seats or stops */
+    public function matrix(Trip $trip): array
+    {
+        $stops = $trip->relationLoaded('stops') ? $trip->stops : $trip->stops()->get();
+        if ($stops->count() < 2 || $trip->seat_capacity === null) {
+            return [];
+        }
+
+        return $this->seats->matrix((int) $trip->seat_capacity, $stops->count(), $this->countingSpans($trip, $stops->pluck('sequence', 'id')));
+    }
+
+    /** Most free seats on any bookable span (pickup and drop-off flags respected); 0 when the trip is full. */
+    public function bestFreeSeats(Trip $trip): int
+    {
+        $matrix = $this->matrix($trip);
+        $stops = ($trip->relationLoaded('stops') ? $trip->stops : $trip->stops()->get())->keyBy('sequence');
+        $best = 0;
+        foreach ($matrix as $p => $row) {
+            foreach ($row as $d => $free) {
+                if ($stops[$p]->allows_pickup && $stops[$d]->allows_drop_off) {
+                    $best = max($best, $free);
+                }
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Why $user cannot join $trip right now (screen 11 refusals: joining disabled, not open, closed, already joined,
+     * full), or null. Advisory for the pages; join() re-checks everything under the trip lock.
+     */
+    public function joinRefusal(Trip $trip, User $user): ?string
+    {
+        if (! config('movement.booking.joining_enabled')) {
+            return __('movement.trips.errors.joining_disabled');
+        }
+        if ($trip->status !== Trip::STATUS_PUBLISHED || ! $trip->allows_join) {
+            return __('movement.bookings.errors.not_joinable');
+        }
+        if (! $trip->isJoinable()) {
+            return __('movement.bookings.errors.join_closed');
+        }
+        if ($this->activeJoinExists($trip, $user)) {
+            return __('movement.bookings.errors.already_joined');
+        }
+        if ($this->bestFreeSeats($trip) < 1) {
+            return __('movement.bookings.errors.full');
+        }
+
+        return null;
+    }
+
     // ------------------------------------------------------------------ internals
+
+    /** @return \Illuminate\Support\Collection<int, array{pickup: int, dropoff: int, pax: int}> */
+    private function countingSpans(Trip $trip, $sequence)
+    {
+        // Lists may eager-load the counting bookings of many trips at once (one query per page).
+        $bookings = $trip->relationLoaded('countingBookings') ? $trip->countingBookings : Booking::query()->where('movement_trip_id', $trip->id)->counting()->get();
+
+        return $bookings
+            ->map(fn (Booking $b) => ['pickup' => $sequence[$b->pickup_stop_id], 'dropoff' => $sequence[$b->dropoff_stop_id], 'pax' => $b->passenger_count]);
+    }
 
     private function lockTrip(int $tripId): Trip
     {
@@ -238,7 +320,9 @@ class BookingService
             throw new IllegalMovementTransition(__('movement.trips.errors.joining_disabled'));
         }
         if (! $trip->isJoinable()) {
-            throw new IllegalMovementTransition(__('movement.bookings.errors.not_joinable'));
+            // Screen 11 refusals: "closed" when only the booking close time stands in the way (Revision 10 item 4).
+            $closedOnly = $trip->status === Trip::STATUS_PUBLISHED && $trip->allows_join;
+            throw new IllegalMovementTransition(__($closedOnly ? 'movement.bookings.errors.join_closed' : 'movement.bookings.errors.not_joinable'));
         }
     }
 
@@ -264,9 +348,7 @@ class BookingService
     private function assertSeats(Trip $trip, TripStop $pickup, TripStop $dropoff, int $pax): void
     {
         $stops = $trip->stops()->get();
-        $sequence = $stops->pluck('sequence', 'id');
-        $spans = Booking::query()->where('movement_trip_id', $trip->id)->counting()->get()
-            ->map(fn (Booking $b) => ['pickup' => $sequence[$b->pickup_stop_id], 'dropoff' => $sequence[$b->dropoff_stop_id], 'pax' => $b->passenger_count]);
+        $spans = $this->countingSpans($trip, $stops->pluck('sequence', 'id'));
         $available = $this->seats->available((int) $trip->seat_capacity, $this->seats->loads($stops->count(), $spans), $pickup->sequence, $dropoff->sequence);
         if ($available < $pax) {
             throw new IllegalMovementTransition(__('movement.trips.errors.no_seats', ['available' => max(0, $available)]));
