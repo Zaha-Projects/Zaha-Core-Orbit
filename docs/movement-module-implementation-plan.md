@@ -1469,7 +1469,7 @@ Recipients called "managers" are resolved by `MovementNotifier` as active users 
 | Request cancelled by requester | managers (+ drivers of affected trips) | `movement.request.cancelled` |
 | Trip scheduled | assigned driver, owners of request bookings | `movement.trip.scheduled` |
 | Trip published | owners of request bookings | `movement.trip.published` |
-| User joins a trip | the booker (confirmation); managers (one notice per join; D5, Revision 10) | `movement.booking.created` |
+| User joins a trip | the booker (receipt; the one exception to the actor rule, Revision 11); managers (one notice per join; D5, Revision 10) | `movement.booking.created` |
 | Booking confirmed / rejected (approval mode) | booker | `movement.booking.decided` |
 | Booking cancelled by manager | booker | `movement.booking.cancelled` |
 | Vehicle type changed on a scheduled or published trip (Revision 10) | active bookers | `movement.trip.vehicle_changed` |
@@ -1986,6 +1986,7 @@ flowchart LR
      - the sidebar has no legacy transport items.
 
 ### Phase 6 — Publishing, public joining and seat matrix
+- **Status: COMPLETE in code (2026-12-03), not yet deployed.** Commits: Revision 10 `442eff5`, 6A `333d0b3`, 6B `690ca5f` (includes Revision 11). Light checks only, plus the approved concurrency runs; see "Verification state" below.
 - **Objective:** shared trips open to every authenticated user, built **on** the Phase 5 capacity foundation. Phase 6 does not introduce capacity safety for the first time.
 - **Scope:**
   - `BookingService` (join, manager confirm/reject, cancel), reusing Phase 5's `SeatCapacityService` and trip locking;
@@ -2014,6 +2015,53 @@ flowchart LR
   - pickup/drop-off order and stop flags are enforced.
 - **Tests:** unit (algorithm, all pairs), feature (join, cancel, manager cancel), concurrency; HTTP/Policy tests for the §14.3 schedule, join and booking rows (Revision 3).
 - **Rollback:** set `MOVEMENT_JOINING_ENABLED=false` to stop new publishes and joins without a deploy, or revert the code. The one new column rolls back only while no trip has a manual close time (category 5).
+- **Verification state (2026-12-03):** light checks only. All runs used disposable MySQL 8.0 / PHP 8.3 containers, each with a new database; logs in `/home/hp/movement-test-logs/phase6a-2026-12-01` and `phase6b-2026-12-03`.
+  - **6A (`333d0b3`):** syntax and consistency checks, `MovementBookingServiceTest`, and the approved concurrency suite `MovementBookingConcurrencyTest` (50 parallel joins, duplicate `client_token`, one active join, confirm race, leg reduction vs allocation).
+  - **Before 6B**, the six Phase 5 trip suites were run on `333d0b3` (approved exception):
+    - `MovementTripSchedulingServiceTest`, `MovementTripPolicyTest`, `MovementTripResourceGuardTest`, `MovementTripNotificationTest`, `MovementPhase5CompletionTest`, `MovementTripConcurrencyTest`.
+    - 8 errors, all with one cause from 5A-2: `MovementNotifier::managers()` threw when the `movement.requests.review` permission row did not exist, so the fulfilment-drop notice broke trip operations in suites that seed no permissions. Fixed in 6B: no permission row means no manager to notify.
+    - After the fix, all six pass. One assertion was updated for Revision 10: the transition map in `test_only_phase_5_transitions_are_allowed`.
+  - **6B (`690ca5f`):**
+    - checks: `php -l`, Blade compile and lint, `node --check`, lang keys in ar and en, route names;
+    - new tests: `MovementBookingHttpTest`, `MovementBookingNotificationTest`, and the forced-order leg race in `MovementBookingConcurrencyTest`;
+    - re-runs: the six suites above, `MovementTripHttpTest`, `MovementRequestHttpTest` and `MovementBookingServiceTest`.
+  - **Tests updated by 6B, with the reason:**
+    - `MovementTripNotificationTest`: request owners' trip notices now link to the public trip page (Revision 10 item 10).
+    - `MovementTripHttpTest`: the planner has 4 more write routes (publish, unpublish, booking-close, joining).
+    - `MovementBookingServiceTest`: a join after booking closes now reports "booking has closed" rather than "not open" (screen 11 refusals).
+  - **Not run:** the full suite, the baseline comparison, the other Movement suites, the migration suites, and the five random-order 6A concurrency tests after 6B's changes (6B adds notification writes inside the join transaction). No browser check was done.
+  - **Before deploying Phase 6:** run the full CLAUDE.md verification on the 6B commit (every Movement suite, including the full concurrency suite, and the full suite against the baseline, 0 new failures). Also do a manual browser check:
+    - the planner's publish and joining controls;
+    - the public trip page and seat matrix, including RTL and phone width;
+    - the join form's live seats;
+    - My bookings and booking management;
+    - the suggested-trips panel;
+    - the leg reduction form.
+- **Moved out of Phase 6:**
+
+  | Item | Now owned by | Recorded in |
+  |---|---|---|
+  | Manager-created bookings (`source='manager'`: on-behalf and walk-in) | Phase 10 | Revision 10 item 8 |
+  | The `completed` fulfilment derivation | Phase 10 | Revision 10 item 14 |
+  | Full public schedule (screen 9, filters, calendar views) replacing the minimal published-trips list | Phase 7 | Revision 10 item 7 |
+  | Trip links for drivers (screen 14) | Phase 10 | Revision 7 item 1; Revision 10 item 10 |
+  | Passenger manifest (D9 beyond counts) | Open; Phase 10 may revisit | D9 |
+- **Production — Phase 6** (deploy commit `690ca5f` or later, after Phase 5 is live). Order:
+  1. Take a full DB backup and verify it by restoring on staging (§18.1).
+  2. Decide the env keys before deploying. Both are optional and have defaults:
+     - `MOVEMENT_BOOKING_MODE`: `auto_confirm` (default, D5) or `manager_approval`;
+     - `MOVEMENT_JOINING_ENABLED`: default `true`. Set it to `false` to deploy with publishing and joining switched off, then turn it on later.
+     - The close time (60 minutes) and the passenger limit per join (10) are fixed in `config/movement.php`.
+  3. `php artisan migrate --force` runs `2026_12_01_000100_add_booking_closes_manually_to_movement_trips_table` (category 5, additive). No seeder is needed: `movement.trips.publish` and `movement.bookings.manage` exist since Phase 2.
+  4. `php artisan optimize:clear`, then `config:cache`, `route:cache` and `view:cache`. Re-run `config:cache` after any later change to either env key.
+  5. No asset build: `movement-bookings.js` and the changed `movement-requests.js` are served through `AssetVersion`, like the other Movement JS (Revision 5a item 3).
+  6. Smoke test:
+     - as a manager: publish a scheduled trip, then set and reset the booking close time;
+     - as an ordinary user: open "Published trips", join, see the booking in "My bookings", and cancel it;
+     - as a manager: open booking management;
+     - on the request form: suggested trips appear for saved locations;
+     - on an approved request, as a manager: reduce a leg.
+  7. **Rollback:** set `MOVEMENT_JOINING_ENABLED=false` and run `config:cache`, which stops new publishes and joins without a deploy. Otherwise revert the code. The column's `down()` refuses while any trip has a manual close time.
 
 ### Phase 7 — Public schedule and availability dashboard
 - **Objective:** organisation-wide visibility.
@@ -2129,7 +2177,14 @@ flowchart LR
 
 ## 22. Remaining business decisions
 
-Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–5. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code.
+Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–6. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03).
+
+**Phase 6 decisions, final status (2026-12-03):**
+- **D4 booking close:** Approved (Revision 10) and implemented: automatic at publish and retime (departure − 60 min), manual value kept and resettable (`booking_closes_manually`).
+- **D5:** Approved and implemented: `auto_confirm` by default, `manager_approval` switchable through `MOVEMENT_BOOKING_MODE`.
+- **D9:** Approved for Phase 6 and implemented: counts only. A manifest stays open (Phase 10 may revisit).
+- **D20 booking part:** Approved and implemented: 10 passengers per join, one active join per user per trip, `movement-bookings` limiter on join and own cancel.
+- Revision 11 (booker receipt; who may open a non-published trip page): Approved and implemented.
 
 **Phase 5 decisions, final status (2026-11-30):**
 - **D1:** Approved (2026-11-10). Confirmed 2026-11-30: the import is not needed because the old `vehicles` and `drivers` tables are empty on production; the command is deleted (Revisions 8 and 9). The 5B pre-flight re-checks this before the drop.
