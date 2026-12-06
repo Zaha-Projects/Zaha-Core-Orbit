@@ -150,7 +150,7 @@ class MovementBookingHttpTest extends TestCase
         foreach ([$this->other, $this->officer, $this->manager] as $user) {
             $this->actingAs($user)->get(route('movement.published.show', $published))->assertOk()->assertSee('data-seat-matrix', false);
         }
-        $this->actingAs($this->other)->get(route('movement.published.index'))->assertOk()->assertSee(route('movement.published.show', $published), false)
+        $this->actingAs($this->other)->get(route('movement.schedule'))->assertOk()->assertSee(route('movement.published.show', $published), false)
             ->assertDontSee(route('movement.published.show', $scheduled), false);
 
         // Revision 11 item 2: a non-published trip is 404 for strangers, visible to its bookers and planners.
@@ -162,7 +162,7 @@ class MovementBookingHttpTest extends TestCase
 
         $inactive = User::factory()->create(['status' => 'inactive']);
         $this->actingAs($inactive)->get(route('movement.published.show', $published))->assertNotFound();
-        $this->actingAs($inactive)->get(route('movement.published.index'))->assertForbidden();
+        $this->actingAs($inactive)->get(route('movement.schedule'))->assertForbidden();
     }
 
     public function test_any_active_user_can_join_and_the_join_form_is_validated(): void
@@ -235,7 +235,7 @@ class MovementBookingHttpTest extends TestCase
         $this->assertSame(Trip::STATUS_SCHEDULED, $scheduled->fresh()->status);
         $this->actingAs($this->officer)->get(route('movement.published.join', $trip))->assertOk()->assertSee(__('movement.trips.errors.joining_disabled'));
         $this->join($this->officer, $trip, 1, 2)->assertSessionHasErrors(['booking' => __('movement.trips.errors.joining_disabled')]);
-        $this->actingAs($this->officer)->get(route('movement.published.index'))->assertOk()->assertSee(__('movement.trips.errors.joining_disabled'));
+        $this->actingAs($this->officer)->get(route('movement.published.show', $trip))->assertOk()->assertSee(__('movement.trips.errors.joining_disabled')); // the Phase 6 list became the schedule (Revision 12 item 6)
 
         // Existing bookings stay visible; own cancels, manager cancels and unpublishing keep working.
         $this->actingAs($this->other)->get(route('movement.published.show', $trip))->assertOk()->assertSee('data-booking="'.$own->id.'"', false);
@@ -341,7 +341,7 @@ class MovementBookingHttpTest extends TestCase
         $booker = User::factory()->create(['status' => 'active', 'name' => 'Other Booker Person']);
         app(BookingService::class)->join($trip, $booker, ['pickup_stop_id' => $this->stopAt($trip, 1)->id, 'dropoff_stop_id' => $this->stopAt($trip, 2)->id, 'passenger_count' => 3, 'contact_phone' => '0790000123']);
 
-        foreach ([route('movement.published.index'), route('movement.published.show', $trip), route('movement.published.join', $trip)] as $url) {
+        foreach ([route('movement.schedule'), route('movement.published.show', $trip), route('movement.published.join', $trip)] as $url) {
             $page = $this->actingAs($this->other)->get($url)->assertOk();
             foreach (['Secret Driver Name', 'PLATE-7788', 'FLEET-4455', 'Other Booker Person', '0790000123'] as $secret) {
                 $page->assertDontSee($secret);
@@ -406,9 +406,9 @@ class MovementBookingHttpTest extends TestCase
 
     public function test_sidebar_items_follow_the_permissions(): void
     {
-        $this->actingAs($this->other)->get(route('movement.published.index'))->assertOk()
+        $this->actingAs($this->other)->get(route('movement.schedule'))->assertOk()
             ->assertSee(__('movement.nav.schedule'))->assertSee(__('movement.nav.my_bookings'))->assertDontSee(__('movement.nav.booking_management'));
-        $this->actingAs($this->manager)->get(route('movement.published.index'))->assertOk()->assertSee(__('movement.nav.booking_management'));
+        $this->actingAs($this->manager)->get(route('movement.schedule'))->assertOk()->assertSee(__('movement.nav.booking_management'));
         $this->actingAs($this->other)->get(route('movement.bookings.index'))->assertOk()->assertSee('movement-bookings.js', false);
     }
 }

@@ -23,7 +23,7 @@
             <div class="d-flex justify-content-between gap-2 flex-wrap mb-3">
                 <div>@include('pages.movement.trips._status', ['trip' => $trip])</div>
                 <div class="d-flex gap-3 small">
-                    <a href="{{ route('movement.published.index') }}"><i class="fas fa-calendar-days"></i> {{ __('movement.published.title') }}</a>
+                    <a href="{{ route('movement.schedule') }}"><i class="fas fa-calendar-days"></i> {{ __('movement.schedule.title') }}</a>
                     @can('view', $trip)<a href="{{ route('movement.trips.show', $trip) }}"><i class="fas fa-map-location-dot"></i> {{ __('movement.trips.open_planner') }}</a>@endcan
                 </div>
             </div>

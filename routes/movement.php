@@ -16,6 +16,7 @@ use App\Modules\Movement\Http\Controllers\Bookings\BookingController;
 use App\Modules\Movement\Http\Controllers\Bookings\BookingDecisionController;
 use App\Modules\Movement\Http\Controllers\MovementDashboardController;
 use App\Modules\Movement\Http\Controllers\PublicTripController;
+use App\Modules\Movement\Http\Controllers\ScheduleController;
 use App\Modules\Movement\Http\Controllers\Requests\MovementRequestController;
 use App\Modules\Movement\Http\Controllers\Requests\MovementRequestReviewController;
 use App\Modules\Movement\Http\Controllers\Trips\TripPlanningController;
@@ -23,13 +24,20 @@ use App\Modules\Movement\Http\Controllers\Trips\TripPublicationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('dashboard/movement')->name('movement.')->group(function () {
-    // Module entry (5B, Revision 8): the target of the /dashboard/transport* redirects. It opens the fleet
-    // overview until screen 1 (Overview, Phase 7) exists.
-    Route::redirect('/', '/dashboard/movement/fleet-overview')->name('home');
+    // Module entry (5B, Revision 8): the target of the /dashboard/transport* redirects. Since Phase 7 it opens the
+    // Overview (screen 1, Revision 12 item 5).
+    Route::redirect('/', '/dashboard/movement/overview')->name('home');
 
-    // Public (every authenticated user): aggregates only (D7).
-    Route::get('/fleet-overview', [MovementDashboardController::class, 'fleet'])->name('fleet.overview');
+    // Public (every authenticated user): aggregates only (D7); manager panels and details behind their permissions
+    // (Revision 12 item 7). The Revision 4 fleet overview is absorbed by the Overview and redirects to it.
+    Route::get('/overview', [MovementDashboardController::class, 'overview'])->name('overview');
+    Route::redirect('/fleet-overview', '/dashboard/movement/overview')->name('fleet.overview');
     Route::get('/availability/summary', [AvailabilityController::class, 'summary'])->name('availability.summary');
+    Route::get('/availability/vehicles', [AvailabilityController::class, 'vehicles'])->name('availability.vehicles');
+    Route::get('/availability/drivers', [AvailabilityController::class, 'drivers'])->name('availability.drivers');
+
+    // The schedule (screen 9, Phase 7): list, day, week and month; it replaces Phase 6's minimal list.
+    Route::get('/schedule', [ScheduleController::class, 'index'])->name('schedule');
 
     // Requests (Phase 4A). Requester writes are throttled by movement-requests (D20 request part).
     Route::prefix('requests')->name('requests.')->group(function () {
@@ -75,10 +83,10 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::post('/{trip}/cancel', [TripPublicationController::class, 'cancel'])->whereNumber('trip')->name('cancel');
     });
 
-    // Published trips and joining (Phase 6, screens 10–11; R8: every authenticated active user). The minimal list is
-    // replaced by Phase 7's schedule (Revision 10 item 7). Join is throttled by movement-bookings (D20 booking part).
+    // Published trips and joining (Phase 6, screens 10–11; R8: every authenticated active user). The minimal list
+    // redirects to the schedule since Phase 7 (Revision 12 item 6). Join is throttled by movement-bookings (D20).
     Route::prefix('published-trips')->name('published.')->group(function () {
-        Route::get('/', [PublicTripController::class, 'index'])->name('index');
+        Route::redirect('/', '/dashboard/movement/schedule')->name('index');
         Route::get('/suggestions', [PublicTripController::class, 'suggestions'])->name('suggestions');
         Route::get('/{trip}', [PublicTripController::class, 'show'])->whereNumber('trip')->name('show');
         Route::get('/{trip}/join', [BookingController::class, 'create'])->whereNumber('trip')->name('join');

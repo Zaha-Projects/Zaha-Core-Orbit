@@ -11,7 +11,7 @@ class VehiclePolicy
 {
     use ChecksMovementPermission;
 
-    /** Public fleet overview: aggregates only, every active authenticated user (R8, D7). */
+    /** Overview, availability screens and the summary endpoint: aggregates for every active user (R8, D7; Phase 7). */
     public function viewOverview(User $user): bool { return $user->status === 'active'; }
     public function viewAny(User $user): bool { return $this->allows($user, MovementPermission::VEHICLES_MANAGE); }
     public function view(User $user, Vehicle $vehicle): bool { return $this->allows($user, MovementPermission::VEHICLES_MANAGE); }

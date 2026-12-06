@@ -1,15 +1,16 @@
 {{--
     Movement navigation group (plan §16, Revision 4). Shows only the items that exist in the current
-    phase, each gated by its permission/policy. "Trips" needs movement.trips.plan (§16, 5A-2). Phase 6: "Schedule" (the
-    minimal published-trips list) and "My bookings" for every active user, "Booking management" for
-    movement.bookings.manage. Since 5B this
+    phase, each gated by its permission/policy. "Trips" needs movement.trips.plan (§16, 5A-2). Phase 6: "My bookings" for
+    every active user, "Booking management" for
+    movement.bookings.manage. Phase 7 (Revision 12): "Overview" replaces the fleet overview, and "Schedule"
+    opens the schedule (screen 9); the availability screens are reached from the Overview. Since 5B this
     group is the only transport navigation: the legacy vehicles/drivers items and their sidebar flag are gone (§16).
 --}}
 @php
     $movementUser = auth()->user();
     $movementItems = array_values(array_filter([
-        $movementUser?->can('viewOverview', \App\Modules\Movement\Models\Vehicle::class) ? ['route' => 'movement.fleet.overview', 'match' => 'movement.fleet.overview', 'icon' => 'fa-bus', 'label' => __('movement.nav.fleet_overview')] : null,
-        $movementUser?->can('viewAny', \App\Modules\Movement\Models\Booking::class) ? ['route' => 'movement.published.index', 'match' => 'movement.published.*', 'icon' => 'fa-calendar-days', 'label' => __('movement.nav.schedule')] : null,
+        $movementUser?->can('viewOverview', \App\Modules\Movement\Models\Vehicle::class) ? ['route' => 'movement.overview', 'match' => ['movement.overview', 'movement.availability.*'], 'icon' => 'fa-gauge', 'label' => __('movement.nav.overview')] : null,
+        $movementUser?->can('viewAny', \App\Modules\Movement\Models\Booking::class) ? ['route' => 'movement.schedule', 'match' => ['movement.schedule', 'movement.published.*'], 'icon' => 'fa-calendar-days', 'label' => __('movement.nav.schedule')] : null,
         $movementUser?->can('viewAny', \App\Modules\Movement\Models\Booking::class) ? ['route' => 'movement.bookings.index', 'match' => 'movement.bookings.index', 'icon' => 'fa-ticket', 'label' => __('movement.nav.my_bookings')] : null,
         $movementUser?->can('viewAny', \App\Modules\Movement\Models\MovementRequest::class) ? ['route' => 'movement.requests.index', 'match' => ['movement.requests.index', 'movement.requests.create', 'movement.requests.edit'], 'icon' => 'fa-paper-plane', 'label' => __('movement.nav.my_requests')] : null,
         $movementUser?->can('review', \App\Modules\Movement\Models\MovementRequest::class) ? ['route' => 'movement.requests.review.index', 'match' => 'movement.requests.review.*', 'icon' => 'fa-clipboard-check', 'label' => __('movement.nav.review_queue')] : null,

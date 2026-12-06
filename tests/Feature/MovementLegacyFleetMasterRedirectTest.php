@@ -58,10 +58,10 @@ class MovementLegacyFleetMasterRedirectTest extends TestCase
         $this->actingAs($officer)->get('/dashboard/transport/requests')->assertRedirect('/dashboard/movement/requests');
         $this->actingAs($officer)->get('/dashboard/transport/requests/5/feedback')->assertRedirect('/dashboard/movement/requests');
 
-        // The entry point exists (Revision 8) and opens the fleet overview.
+        // The entry point exists (Revision 8) and opens the Overview since Phase 7 (Revision 12 item 5).
         $this->assertSame(url('/dashboard/movement'), route('movement.home'));
-        $this->actingAs($officer)->get('/dashboard/movement')->assertRedirect('/dashboard/movement/fleet-overview');
-        $this->actingAs($officer)->get('/dashboard/movement/fleet-overview')->assertOk();
+        $this->actingAs($officer)->get('/dashboard/movement')->assertRedirect('/dashboard/movement/overview');
+        $this->actingAs($officer)->get('/dashboard/movement/overview')->assertOk();
     }
 
     public function test_guests_are_still_sent_to_login(): void
@@ -87,7 +87,7 @@ class MovementLegacyFleetMasterRedirectTest extends TestCase
     public function test_sidebar_shows_only_the_movement_group(): void
     {
         foreach (['transport_officer', 'movement_manager', 'super_admin'] as $role) {
-            $page = $this->actingAs($this->user($role))->get(route('movement.fleet.overview'))->assertOk();
+            $page = $this->actingAs($this->user($role))->get(route('movement.overview'))->assertOk();
             $page->assertDontSee('/dashboard/transport/vehicles', false);
             $page->assertDontSee('/dashboard/transport/drivers', false);
             $page->assertDontSee('href="'.url('/dashboard/transport').'"', false);
@@ -95,7 +95,7 @@ class MovementLegacyFleetMasterRedirectTest extends TestCase
         }
 
         // A manager sees the Movement fleet items that replaced the legacy ones.
-        $page = $this->actingAs($this->user('movement_manager'))->get(route('movement.fleet.overview'))->assertOk();
+        $page = $this->actingAs($this->user('movement_manager'))->get(route('movement.overview'))->assertOk();
         $page->assertSee('href="'.route('movement.vehicles.index').'"', false);
         $page->assertSee('href="'.route('movement.drivers.index').'"', false);
         $page->assertSee('href="'.route('movement.trips.index').'"', false);

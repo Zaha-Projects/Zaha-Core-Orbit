@@ -14,8 +14,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Public trip pages (plan §16 screen 10, §10.2; Phase 6, Revisions 10–11):
- * - index: the minimal published-trips list (upcoming, published, joining open, free seats; Revision 10 item 7),
- *   replaced by Phase 7's schedule;
+ * (Phase 6's minimal published-trips list was replaced by the schedule in Phase 7: ScheduleController.)
  * - show: trip details with the per-section seat matrix;
  * - suggestions: JSON for the request form's suggested published trips (§8.2, Revision 10 item 11).
  * Public data only (D7): stops, times, vehicle type and seats; never the driver, bookers, fleet number or plate.
@@ -24,19 +23,6 @@ class PublicTripController extends Controller
 {
     public function __construct(private BookingService $bookings)
     {
-    }
-
-    public function index(Request $request)
-    {
-        $this->authorize('viewAny', Booking::class);
-
-        $trips = $this->joinableTrips()
-            ->with(['stops', 'vehicle.vehicleType', 'countingBookings'])
-            ->orderBy('planned_departure_at')
-            ->paginate(25);
-        $trips->getCollection()->each(fn (Trip $trip) => $trip->setAttribute('free_seats', $this->bookings->bestFreeSeats($trip)));
-
-        return view('pages.movement.published.index', ['trips' => $trips, 'joiningEnabled' => (bool) config('movement.booking.joining_enabled')]);
     }
 
     public function show(Request $request, Trip $trip)

@@ -29,7 +29,8 @@ use Illuminate\Support\Collection;
  *   cancelled or merged, at least one leg in a blocking status, reserves [min(blocked_from), max(blocked_until)).
  *   A pair of draft trips reserves nothing, just as a draft trip blocks nothing (§13.1).
  *
- * summary() output is aggregate only — never per-vehicle or per-driver data (D7).
+ * summary() and assignedDriverCount() are aggregate only — never per-vehicle or per-driver data (D7).
+ * vehicleDetails() and driverDetails() are manager-only (Phase 7, Revision 12 item 7).
  */
 class MovementAvailabilityService
 {
@@ -183,6 +184,7 @@ class MovementAvailabilityService
                 $free = $group->filter(fn (Vehicle $v) => $v->operational_status === Vehicle::STATUS_OPERATIONAL && ! isset($busyVehicles[$v->id]));
 
                 return [
+                    'type_id' => $type->id, // Phase 7: the type filter and capacity lookup on screens 1 and 4
                     'type' => $type->display_name,
                     'size_class' => $type->size_class,
                     'total' => $group->count(),
@@ -203,6 +205,79 @@ class MovementAvailabilityService
             'types' => $types,
             'drivers' => ['active' => $active, 'free' => $this->freeDriverCount($from, $until)],
         ];
+    }
+
+    /**
+     * Capacity distribution per vehicle type (from the Revision 4 fleet overview, absorbed by screen 1 in Phase 7):
+     * type id → [seats → vehicle count], for classified vehicles that are not inactive. Aggregate only (D7).
+     *
+     * @return array<int, array<int, int>>
+     */
+    public function capacityDistribution(): array
+    {
+        return Vehicle::query()->whereNotNull('vehicle_type_id')->whereNotNull('passenger_capacity')
+            ->where('operational_status', '!=', Vehicle::STATUS_INACTIVE)
+            ->get(['vehicle_type_id', 'passenger_capacity'])
+            ->groupBy('vehicle_type_id')
+            ->map(fn (Collection $group) => $group->countBy('passenger_capacity')->sortKeys()->all())
+            ->all();
+    }
+
+    /** Drivers assigned to a blocking trip, or reserved by a paired span, in the window (screen 1, Phase 7). */
+    public function assignedDriverCount(CarbonInterface $from, CarbonInterface $until): int
+    {
+        $ids = $this->blockingTripQuery('driver_id', $from, $until, [])->pluck('driver_id')->map(fn ($id) => (int) $id)->flip()->all();
+        foreach (array_keys($this->reservations('driver', $from, $until, [])) as $id) {
+            $ids[$id] = true;
+        }
+
+        return count($ids);
+    }
+
+    /**
+     * Manager detail for screen 4 (Revision 12 item 7, vehicles.manage only): every vehicle that is not soft-deleted,
+     * optionally of one type and with at least $minCapacity seats, with the reasons it cannot serve the window.
+     * Never shown on public pages (D7).
+     *
+     * @return Collection<int, array{vehicle: Vehicle, conflicts: list<array{code: string, message: string}>}>
+     */
+    public function vehicleDetails(CarbonInterface $from, CarbonInterface $until, ?int $typeId = null, ?int $minCapacity = null): Collection
+    {
+        return Vehicle::query()
+            ->with('vehicleType')
+            ->when($typeId, fn ($q) => $q->where('vehicle_type_id', $typeId))
+            ->when($minCapacity, fn ($q) => $q->where('passenger_capacity', '>=', $minCapacity))
+            ->orderBy('fleet_number')
+            ->get()
+            ->map(fn (Vehicle $vehicle) => ['vehicle' => $vehicle, 'conflicts' => $this->vehicleConflicts($vehicle, $from, $until)]);
+    }
+
+    /**
+     * Manager detail for screen 5 (Revision 12 item 7, drivers.view_details): every active driver with their conflicts
+     * and timeline items in the window — blocking trips (blocked window) and unavailability windows.
+     *
+     * @return Collection<int, array{driver: Driver, conflicts: list<array>, items: list<array{kind: string, label: string, from: CarbonImmutable, until: CarbonImmutable}>}>
+     */
+    public function driverDetails(CarbonInterface $from, CarbonInterface $until): Collection
+    {
+        $drivers = Driver::query()->where('employment_status', Driver::STATUS_ACTIVE)->orderBy('name')->get();
+        $trips = $this->blockingTripQuery('driver_id', $from, $until, [])->whereIn('driver_id', $drivers->pluck('id'))
+            ->orderBy('blocked_from')->get(['id', 'reference_no', 'driver_id', 'blocked_from', 'blocked_until'])->groupBy('driver_id');
+        $windows = Unavailability::query()->whereIn('driver_id', $drivers->pluck('id'))
+            ->where('starts_at', '<', $this->utc($until))->where('ends_at', '>', $this->utc($from))
+            ->orderBy('starts_at')->get()->groupBy('driver_id');
+
+        return $drivers->map(function (Driver $driver) use ($from, $until, $trips, $windows) {
+            $items = [];
+            foreach ($trips->get($driver->id, collect()) as $trip) {
+                $items[] = ['kind' => 'trip', 'label' => $trip->reference_no, 'from' => CarbonImmutable::instance($trip->blocked_from), 'until' => CarbonImmutable::instance($trip->blocked_until)];
+            }
+            foreach ($windows->get($driver->id, collect()) as $window) {
+                $items[] = ['kind' => 'unavailable', 'label' => __('movement.unavailability.types.'.$window->type), 'from' => CarbonImmutable::instance($window->starts_at), 'until' => CarbonImmutable::instance($window->ends_at)];
+            }
+
+            return ['driver' => $driver, 'conflicts' => $this->driverConflicts($driver, $from, $until), 'items' => $items];
+        });
     }
 
     /**

@@ -132,7 +132,7 @@ class MovementFleetHttpTest extends TestCase
 
     public function test_guest_is_redirected_to_login(): void
     {
-        $this->get(route('movement.fleet.overview'))->assertRedirect(route('login'));
+        $this->get(route('movement.overview'))->assertRedirect(route('login'));
         $this->get(route('movement.vehicles.index'))->assertRedirect(route('login'));
     }
 
@@ -151,19 +151,20 @@ class MovementFleetHttpTest extends TestCase
         Driver::create(['name' => 'DRIVER-SECRET-OTHER', 'phone' => '0799990002', 'employment_status' => Driver::STATUS_INACTIVE]);
 
         foreach (['staff', 'relations_officer', 'movement_manager'] as $role) {
-            $response = $this->actingAs($this->user($role))->get(route('movement.fleet.overview'))->assertOk();
+            $response = $this->actingAs($this->user($role))->get(route('movement.overview'))->assertOk(); // Phase 7: the Overview absorbs the fleet overview (Revision 12 item 5)
             $html = $response->getContent();
 
             foreach (['FLT-SECRET', 'PLT-SECRET', 'REASON-SECRET', 'DRIVER-SECRET', '07999900', 'LIC-SECRET'] as $secret) {
                 $this->assertStringNotContainsString($secret, $html, "Overview leaked [{$secret}] to {$role}.");
             }
 
-            // Snapshot of the aggregate figures: bus 3 (2 operational, 1 unavailable, 3×30), minibus 1×14; 1 active driver.
-            $response->assertViewHas('activeDrivers', 1);
+            // Snapshot of the aggregate figures in the default window (no trips): bus 3 (2 free, 1 unavailable, 3×30),
+            // minibus 1×14; 1 active driver.
+            $this->assertSame(1, $response->viewData('drivers')['active']);
             $this->assertSame([
-                ['size_class' => 'large', 'total' => 3, 'operational' => 2, 'unavailable' => 1, 'capacities' => [30 => 3]],
-                ['size_class' => 'medium', 'total' => 1, 'operational' => 1, 'unavailable' => 0, 'capacities' => [14 => 1]],
-            ], $response->viewData('types')->map(fn (array $row) => array_diff_key($row, ['name' => true]))->all());
+                ['size_class' => 'large', 'total' => 3, 'free' => 2, 'unavailable' => 1, 'capacities' => [30 => 3]],
+                ['size_class' => 'medium', 'total' => 1, 'free' => 1, 'unavailable' => 0, 'capacities' => [14 => 1]],
+            ], $response->viewData('types')->map(fn (array $row) => array_intersect_key($row, array_flip(['size_class', 'total', 'free', 'unavailable', 'capacities'])))->all());
         }
     }
 
@@ -479,13 +480,13 @@ class MovementFleetHttpTest extends TestCase
 
     public function test_sidebar_shows_only_permitted_movement_items(): void
     {
-        $staffHtml = $this->actingAs($this->user('staff'))->get(route('movement.fleet.overview'))->assertOk()->getContent();
-        $this->assertStringContainsString(route('movement.fleet.overview'), $staffHtml);
+        $staffHtml = $this->actingAs($this->user('staff'))->get(route('movement.overview'))->assertOk()->getContent();
+        $this->assertStringContainsString(route('movement.overview'), $staffHtml);
         $this->assertStringNotContainsString(route('movement.vehicles.index'), $staffHtml);
         $this->assertStringNotContainsString(route('movement.drivers.index'), $staffHtml);
         $this->assertStringNotContainsString(route('movement.locations.index'), $staffHtml);
 
-        $managerHtml = $this->actingAs($this->user('movement_manager'))->get(route('movement.fleet.overview'))->assertOk()->getContent();
+        $managerHtml = $this->actingAs($this->user('movement_manager'))->get(route('movement.overview'))->assertOk()->getContent();
         foreach (['movement.vehicles.index', 'movement.vehicle-types.index', 'movement.drivers.index', 'movement.locations.index'] as $route) {
             $this->assertStringContainsString(route($route), $managerHtml);
         }

@@ -22,7 +22,7 @@
                     </select>
                 </div>
                 <div class="col-12 col-md-2"><button class="btn btn-outline-primary w-100">{{ __('movement.common.apply') }}</button></div>
-                <div class="col-12 col-md-6 text-md-end"><a href="{{ route('movement.published.index') }}"><i class="fas fa-calendar-days"></i> {{ __('movement.published.title') }}</a></div>
+                <div class="col-12 col-md-6 text-md-end"><a href="{{ route('movement.schedule') }}"><i class="fas fa-calendar-days"></i> {{ __('movement.schedule.title') }}</a></div>
             </form>
             @if($bookings->isEmpty())
                 @include('pages.movement.partials.empty', ['text' => __('movement.bookings.my_empty')])
