@@ -29,6 +29,9 @@ class MovementBookingHttpTest extends TestCase
     use RefreshDatabase;
     use MovementTripFixtures;
 
+    /** The schedule window holding the fixtures' day (2030-01-15, local). */
+    private const FIXTURE_DAY = ['from_date' => '2030-01-15', 'to_date' => '2030-01-16'];
+
     private User $manager;
     private User $officer;
     private User $other;
@@ -150,7 +153,8 @@ class MovementBookingHttpTest extends TestCase
         foreach ([$this->other, $this->officer, $this->manager] as $user) {
             $this->actingAs($user)->get(route('movement.published.show', $published))->assertOk()->assertSee('data-seat-matrix', false);
         }
-        $this->actingAs($this->other)->get(route('movement.schedule'))->assertOk()->assertSee(route('movement.published.show', $published), false)
+        // The schedule defaults to today → +7 days (Revision 12 item 10); the fixtures are on 2030-01-15.
+        $this->actingAs($this->other)->get(route('movement.schedule', self::FIXTURE_DAY))->assertOk()->assertSee(route('movement.published.show', $published), false)
             ->assertDontSee(route('movement.published.show', $scheduled), false);
 
         // Revision 11 item 2: a non-published trip is 404 for strangers, visible to its bookers and planners.
@@ -341,8 +345,11 @@ class MovementBookingHttpTest extends TestCase
         $booker = User::factory()->create(['status' => 'active', 'name' => 'Other Booker Person']);
         app(BookingService::class)->join($trip, $booker, ['pickup_stop_id' => $this->stopAt($trip, 1)->id, 'dropoff_stop_id' => $this->stopAt($trip, 2)->id, 'passenger_count' => 3, 'contact_phone' => '0790000123']);
 
-        foreach ([route('movement.schedule'), route('movement.published.show', $trip), route('movement.published.join', $trip)] as $url) {
+        foreach ([route('movement.schedule', self::FIXTURE_DAY), route('movement.published.show', $trip), route('movement.published.join', $trip)] as $url) {
             $page = $this->actingAs($this->other)->get($url)->assertOk();
+            if ($url === route('movement.schedule', self::FIXTURE_DAY)) {
+                $page->assertSee(route('movement.published.show', $trip), false); // the trip is really on the page
+            }
             foreach (['Secret Driver Name', 'PLATE-7788', 'FLEET-4455', 'Other Booker Person', '0790000123'] as $secret) {
                 $page->assertDontSee($secret);
             }
