@@ -2088,6 +2088,7 @@ flowchart LR
   7. **Rollback:** set `MOVEMENT_JOINING_ENABLED=false` and run `config:cache`, which stops new publishes and joins without a deploy. Otherwise revert the code. The column's `down()` refuses while any trip has a manual close time.
 
 ### Phase 7 — Public schedule and availability dashboard
+- **Status: COMPLETE in code (2026-12-06), not yet deployed.** Commits: Revision 12 `154543d`, Phase 7 `8c2da8c`. Light checks only; see "Verification state" below.
 - **Objective:** organisation-wide visibility.
 - **Scope:** screens 1, 4, 5, 9 (list/day/week/month, filters), JSON availability endpoint.
 - **DB:** none (indexes from Phase 5).
@@ -2095,6 +2096,34 @@ flowchart LR
 - **Acceptance:** filters work in local time; mobile list view; no sensitive data leaks (HTML snapshot test asserts the absence of driver names and plates).
 - **Tests:** feature tests per filter; privacy test.
 - **Rollback:** code only.
+- **Built (Revision 12):**
+  - the Overview (screen 1) with its manager panels, at `movement.overview`, now `movement.home`'s target;
+  - vehicle and driver availability (screens 4–5) at `movement.availability.vehicles` and `.drivers`;
+  - the schedule (screen 9) at `movement.schedule`: list, day, week and month views, the filters, and planner status filter;
+  - `movement.availability.summary` accepts a local `from`/`until` window.
+  - Redirects: `/dashboard/movement/fleet-overview` → the Overview; `/dashboard/movement/published-trips` → the schedule (route names kept).
+  - New read methods in `MovementAvailabilityService`: `capacityDistribution()`, `assignedDriverCount()`, `vehicleDetails()`, `driverDetails()`; `summary()` rows gained `type_id`.
+  - Weeks start on Sunday (the Jordanian working week). Windows are capped at 31 days; the list range at 62 days and 500 trips.
+- **Verification state (2026-12-06):** light checks only, in disposable MySQL 8.0 / PHP 8.3 containers; logs in `/home/hp/movement-test-logs/phase7-2026-12-03` (step 0) and `phase7-2026-12-06`.
+  - **Before Phase 7 (step 0, approved exception):** the whole `MovementBookingConcurrencyTest` (the five random-order races and the forced-order leg race) on `e1c380b`: 6 tests pass.
+  - **Phase 7:** `php -l`, Blade compile and lint, `node --check`, lang keys in ar and en, route names; the new `MovementScheduleHttpTest`.
+  - **Existing tests updated for Revision 12 but not run:**
+    - `MovementFleetHttpTest`: the fleet overview became the Overview (route and view data);
+    - `MovementLegacyFleetMasterRedirectTest`: `movement.home` now opens the Overview;
+    - `MovementBookingHttpTest`: the Phase 6 list became the schedule.
+  - **Not run:** the full suite, the baseline comparison and every existing suite (including those three). No browser check.
+  - **Before deploying Phase 7:** run the full CLAUDE.md verification on the Phase 7 commit (every Movement suite and the full suite against the baseline, 0 new failures). Also do a manual browser check of every view in RTL and at phone width: the day bars, week columns, month grid and "+N more", the filters, the driver timeline, and the Overview panels.
+- **Moved out of Phase 7:** nothing.
+- **Production — Phase 7** (deploy commit `8c2da8c` or later, after Phase 6 is live). Order:
+  1. No migration, seeder or new config or env key.
+  2. Deploy the code, then `php artisan optimize:clear`, then `config:cache`, `route:cache` and `view:cache`.
+  3. No asset build: `movement-schedule.js` is served through `AssetVersion` (Revision 5a item 3).
+  4. Smoke test:
+     - `/dashboard/movement` opens the Overview;
+     - `/dashboard/movement/fleet-overview` and `/dashboard/movement/published-trips` redirect;
+     - as an ordinary user: the schedule's four views and the availability screens show no vehicle, plate or driver;
+     - as a manager: the Overview panels and the per-vehicle and per-driver details appear.
+  5. **Rollback:** code only. Revert the Phase 7 commit; no data changes.
 
 ### Phase 8 — Trip consolidation and merging
 - **Objective:** manager-controlled merges.
@@ -2201,7 +2230,9 @@ flowchart LR
 
 ## 22. Remaining business decisions
 
-Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–6. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03).
+Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–7. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03), and Phase 7 (2026-12-06).
+
+**Phase 7 decisions, final status (2026-12-06):** D16 Approved (Revision 12) and implemented: server-rendered day, week and month grids, no calendar library. D7 applies to every public Phase 7 view. Revision 12's answers and clarifications are implemented; one implementation choice is recorded in the Phase 7 section: weeks start on Sunday.
 
 **Phase 6 decisions, final status (2026-12-03):**
 - **D4 booking close:** Approved (Revision 10) and implemented: automatic at publish and retime (departure − 60 min), manual value kept and resettable (`booking_closes_manually`).
