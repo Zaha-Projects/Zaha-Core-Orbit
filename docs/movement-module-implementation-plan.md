@@ -230,6 +230,30 @@
 >    - a published trip's page is open to every active user;
 >    - any other trip's page is open only to users with a booking on it (any status), the owners of its request bookings, and users who may open the planner (`TripPolicy::view`); everyone else gets 404;
 >    - those users see the status, stops, times and their own bookings, with no join form. The D7 rule (no driver, booker, fleet number or plate) applies to every public page.
+>
+> **Revision 12 (2026-12-06), owner-approved, recorded before Phase 7 coding** (answers to the Phase 7 plan check):
+> 1. **D16 Approved:** no calendar library. The schedule's day, week and month views are server-rendered grids (§16 "Calendar implementation").
+> 2. **Day view vs D7.** The public day view has **one row per trip** on the hour axis, labelled with the route and the vehicle type. It replaces §16's "rows per vehicle" on the public schedule; per-vehicle detail stays on screen 4 for managers (`movement.vehicles.manage`).
+> 3. **Which trips the schedule shows** (screen 9, Revision 11):
+>    - every active user sees published trips;
+>    - a user also sees non-published trips that have not ended (draft, scheduled) on which they have a booking, marked with their status;
+>    - planners (`TripPolicy::viewAny`) see every status through a status filter.
+> 4. **From, to and via filters:** dropdowns of saved locations (the Revision 10 item 11 rule: a stop with that `location_id`; from before to). An optional "stop name contains" text field also matches free-text stop names. Every filter combines with the others.
+> 5. **Fleet overview absorbed by the Overview** (screen 1):
+>    - `/dashboard/movement/fleet-overview` (`movement.fleet.overview`) redirects to the Overview, and its sidebar item is replaced;
+>    - `movement.home` points at the Overview (replaces Revision 8 item 2's interim target);
+>    - checked in code: nothing stores a link to the old URL (no notification or audit row is written with it). Old bookmarks are covered by the redirect.
+> 6. **Phase 6's minimal published-trips list** is replaced by the schedule. `movement.published.index` redirects to it; the trip page, join and suggestions routes keep their names.
+> 7. **Manager panels and details, by permission:**
+>    - Overview "today's trips" and "conflicts": `movement.trips.plan`;
+>    - Overview "pending requests": `movement.requests.review`;
+>    - Overview "licences expiring": `movement.drivers.manage` or `movement.drivers.view_details`;
+>    - screen 4 per-vehicle list: `movement.vehicles.manage`;
+>    - screen 5 driver names and timeline: `movement.drivers.view_details` (`movement.drivers.manage` also qualifies, as in `DriverPolicy::viewAny`).
+> 8. **Time handling** (§9.5): day and week boundaries are local (`Asia/Amman`). A trip crossing midnight appears on both days, cut at midnight in the grid, with its real times shown.
+> 9. **Month view:** each day cell shows trip chips (time and route), with "+N more" linking to that day's view.
+> 10. **Default windows:** the Overview and screens 4–5 use now → +24 h; the schedule uses today → +7 days.
+> 11. **JSON availability endpoint** (Phase 7 scope): the existing `movement.availability.summary` also accepts a `from`/`until` local window, alongside its Phase 4 `required_arrival_at` form. Aggregates only (D7).
 
 ## Labels
 
@@ -2211,7 +2235,7 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D13 | May drivers record departure/arrival (and no-shows) themselves? | Yes, own trips only, manager can correct | Open | Phase 10 |
 | D14 | Module route file `routes/movement.php` vs a block in `web.php` | **Decision:** a separate `routes/movement.php`, required from `routes/web.php` inside the existing auth group. Created in Phase 3 with the first module route (Revision 3) | **Approved**: project owner, 2026-11-10 | Phase 3 |
 | D15 | Email/SMS notifications? | In-app only at launch | Open | Phase 11 |
-| D16 | Interactive calendar library (drag & drop)? | No; server-rendered grids | Open | Phase 7 |
+| D16 | Interactive calendar library (drag & drop)? | **Decision:** no library; server-rendered day, week and month grids | **Approved**: project owner, 2026-12-06 (Revision 12) | Phase 7 |
 | D17 | Should an Events transport need create a Movement request automatically? | **No**: prefilled "Request transport" link only | Open | Phase 11 |
 | D18 | Keep monthly-activity edit rights for movement roles? | Events owners to review; out of Movement scope | Open | — |
 | D19 | **Movement module** FK/deletion policy: `restrictOnDelete` for ownership FKs (requester, booker) vs `nullOnDelete` | **Decision:** ownership FKs `restrictOnDelete`; actor columns (`created_by`, `status_changed_by`, …) `nullOnDelete`; catalogue tables (vehicle types, vehicles, drivers, locations) soft-delete (§7.12) | **Approved**: project owner, 2026-11-10 | Phase 3 |
