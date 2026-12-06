@@ -284,6 +284,19 @@
 >    - `tests/Feature/MovementTripSchedulingServiceTest.php:617`: "execution arrives in Phase 10" (now Phase 9);
 >    - `database/migrations/2026_11_18_000200_create_movement_trips_table.php:13`: "Phases 6–10" (historical migration; never edited).
 >    No lang or config key cites a phase number. The comments are updated when their phase next touches the file.
+>
+> **Revision 14 (2026-12-06), owner-approved, recorded before 8A coding** (answers to the Phase 8 planning questions):
+> 1. **D4 merge part Approved:** candidate time tolerance ±60 minutes and distance threshold 2 km, as config defaults (`movement.merge.time_tolerance_minutes`, `movement.merge.distance_km`; §9.3, §12.1).
+> 2. **D10: "no key" for now.** The Maps part (8C) is **deferred, not dropped**; manual entry of running times stays. Phase 8 = 8A + 8B. The Maps scope stays in the Phase 8 section, marked deferred, and returns only after D10 is approved.
+> 3. **Same user with an active join on two of the trips** (the target and a source, or two sources): the merge is **refused**, naming the user(s), so the manager cancels one booking first. No automatic combining (`active_join_key`, §7.10, §11.7).
+> 4. **Paired source trip:** the merge clears its pairing as cancelling does (§13.7, `clearPairing`). The preview returns a clear warning first: the pair, and the vehicle- and driver-wait reservations that will be dropped. Its notification follows cancelling's (8B). A paired target keeps its pair; its reservation is re-validated.
+> 5. **Old links to a merged source trip's public page** (screen 10): redirect to the target (following a chain of merges) for anyone allowed to see the target (`TripPolicy::viewPublic`); otherwise the 404 stays (Revision 11).
+> 6. **Revert notice:** its own key, `movement.trip.merge_reverted` (§15.5; 8B).
+> 7. **§12.2 planning-time consolidation is not built.** It is covered by the existing Phase 5 flow: create one trip (optionally from a leg), add the stops, and allocate several approved legs to it (`allocateRequestLeg`, §11.6). That gives the same trip with one request booking per leg, under the same locks and checks, with no new code. Removed from the Phase 8 scope (Revision 13 item 4 is superseded). The `trip.planned_from_requests` audit action is not written; each allocation audits `booking.allocated`.
+> 8. **Lock order fix** (§5.2): `TripSchedulingService::lockTripContext` no longer locks a request leg after the trips. When the leg set or the pairing changed between the pre-read and the trip locks, the transaction rolls back and is retried (`MovementTransaction`); the merge service uses the same rule. Built in 8A.
+> 9. **§12.3:** the "lock bookings of T and S1..Sn FOR UPDATE" step is dropped. Bookings rely on their trip's lock, as §5.2 and the code do.
+> 10. **Stops added by a merge:** the manager enters the running minutes of every new section in the preview (no Maps; as in Phase 5). The merge refuses while one is missing.
+> 11. **Comments citing old phase numbers** (Revision 13 item 6): updated where they would mislead a reader; the historical migration comment and the test name `…_until_phase_12` stay as they are.
 
 ## Labels
 
@@ -2158,11 +2171,12 @@ flowchart LR
 - **Objective:** manager-controlled merges, and (optional) computed routes and place search.
 - **Scope, merging part (required; old Phase 8):**
   - `movement_trip_merges` (§7.11), `TripMergeService` (candidates, preview, merge, revert; §12.1, §12.3, §12.4), screen 13, merge and revert notifications (§15.5);
-  - planning-time consolidation of several approved legs into one trip (§12.2). Phase 5 moved it here ("Moved out of Phase 5"), but the old Phase 8 scope did not list it (Revision 13 item 4);
-  - the `merged` transitions of §15.3 (`scheduled`/`published → merged`, `merged → draft` on revert).
-- **Scope, Maps part (optional; old Phase 9; D10):** `RouteEstimator` (Routes API, server key), Places Autocomplete (browser key), `config/services.php` entries, the `movement.maps.platform_enabled` flag, caching on stops, error fallback to manual entry (§9.2 option 3). **If D10 is answered "no key", the Maps part is recorded as deferred and Phase 8 closes without it.** The merging part never depends on it: inserted stops use manual running times, as in Phase 5.
-- **Sub-phases (Revision 13):** 8A merge backend (migration, service, transitions, tests, concurrency test) → review stop → 8B merge UI (screen 13), §12.2 consolidation UI and notifications → review stop → 8C Maps part, only if D10 is Approved.
-- **DB:** 1 new table (`movement_trip_merges`); the Maps part needs none (the columns exist). **Dependencies:** 5, 6. **Decisions:** D4 merge part (time tolerance, distance threshold) for 8A–8B; D10 for 8C.
+  - *(planning-time consolidation, §12.2, is not built: the existing create-and-allocate flow covers it; Revision 14 item 7);*
+  - the `merged` transitions of §15.3 (`scheduled`/`published → merged`, `merged → draft` on revert);
+  - Revision 14: the merge config keys, the `lockTripContext` lock-order fix, the paired-source warning, the public-page redirect of a merged source.
+- **Scope, Maps part (optional; old Phase 9; D10) — DEFERRED (Revision 14 item 2: D10 "no key" for now):** `RouteEstimator` (Routes API, server key), Places Autocomplete (browser key), `config/services.php` entries, the `movement.maps.platform_enabled` flag, caching on stops, error fallback to manual entry (§9.2 option 3). **If D10 is answered "no key", the Maps part is recorded as deferred and Phase 8 closes without it.** The merging part never depends on it: inserted stops use manual running times, as in Phase 5.
+- **Sub-phases (Revision 13):** 8A merge backend (migration, service, transitions, tests, concurrency test) → review stop → 8B merge UI (screen 13) and notifications → review stop → 8C Maps part, only if D10 is Approved (deferred; Revision 14). Phase 8 = 8A + 8B.
+- **DB:** 1 new table (`movement_trip_merges`); the Maps part needs none (the columns exist). **Dependencies:** 5, 6. **Decisions:** D4 merge part (Approved, Revision 14) for 8A–8B; D10 for 8C ("no key" for now: deferred).
 - **Risks:** deadlocks (ordered locking); partial merges (single transaction); Maps cost overrun (budget cap, calls only on manager actions); key leakage (server key never rendered; referrer/IP restrictions).
 - **Acceptance, merging:**
   - merge and revert round-trip restores the original bookings and stops;
@@ -2255,6 +2269,8 @@ flowchart LR
 
 Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–7. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03), and Phase 7 (2026-12-06). Revision 13 (2026-12-06) merged the old Phases 8–12 into Phases 8–10; the notes and the "Blocks" column below use the new numbers (old 9 → 8, 10 and 11 → 9, 12 → 10).
 
+**Phase 8 decisions (2026-12-06, Revision 14):** D4 merge part Approved (±60 min, 2 km). D10 "no key" for now: the Maps part (8C) is deferred. Revision 14 items 3–11 answer the Phase 8 planning questions.
+
 **Phase 7 decisions, final status (2026-12-06):** D16 Approved (Revision 12) and implemented: server-rendered day, week and month grids, no calendar library. D7 applies to every public Phase 7 view. Revision 12's answers and clarifications are implemented; weeks start on Sunday, Approved by the owner (Revision 13 item 1).
 
 **Phase 6 decisions, final status (2026-12-03):**
@@ -2266,7 +2282,7 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 
 **Phase 5 decisions, final status (2026-11-30):**
 - **D1:** Approved (2026-11-10). Confirmed 2026-11-30: the import is not needed because the old `vehicles` and `drivers` tables are empty on production; the command is deleted (Revisions 8 and 9). The 5B pre-flight re-checks this before the drop.
-- **D4:** buffers Approved and implemented. The merge tolerance and distance (Phase 8) and the booking close time (Phase 6) stay open.
+- **D4:** buffers Approved and implemented. The booking close time was approved for Phase 6 (Revision 10) and the merge tolerance and distance for Phase 8 (Revision 14).
 - **D8:** Approved; the expired-licence block is implemented.
 - **D10:** not needed in Phase 5 (keyless); open for the Phase 8 Maps part only.
 - **D19:** Approved; applied to the Phase 5 tables.
@@ -2277,13 +2293,13 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D1 | Do real vehicle/driver rows exist that must be imported? | **Decision:** build and test the one-time import command (§18.4); never run it against a real database during development. Inventory result: unknown, so production runs `--dry-run` first and the owner decides (Revision 4) | **Approved**: project owner, 2026-11-10. **Confirmed** 2026-11-30: import not needed, the old `vehicles` and `drivers` tables are empty on production (Revisions 8, 9) | Phase 3 (import only); 5B (done) |
 | D2 | Second approval stage (e.g. Programs Manager)? | **Decision: no.** The Movement Manager is the only approver (R15); no `pending_secondary_approval` and no config flag | **Approved**: project owner, 2026-11-11 | Phase 4 |
 | D3 | Retire `transport_officer`, `movement_editor`, `movement_viewer`? Create `movement_driver`? | **Decision:** create `movement_driver` (grants `movement.driver.workspace` only for now). Retire the three legacy roles in Phase 10 per the §14.2 retirement procedure; they are neither deleted nor de-seeded before that | **Approved**: project owner, 2026-11-10 | Phase 2 (roles), Phase 10 (retirement) |
-| D4 | Default buffers (pre/post trip, excess running %, dwell), merge time tolerance and distance threshold, booking close time | **Buffers decided:** pre-trip 15 min, post-trip 15 min, excess running 15 %, dwell 5 min (`config('movement.buffers')`). **Booking close decided:** 60 min before departure, automatic unless set manually (Revision 10). Still a recommendation: merge ±60 min and 2 km (Phase 8) | **Partially approved — buffers** (2026-11-18) and **booking close** (2026-12-01). Merge part open | Phase 5 (buffers), Phase 6 (close), Phase 8 |
+| D4 | Default buffers (pre/post trip, excess running %, dwell), merge time tolerance and distance threshold, booking close time | **Buffers decided:** pre-trip 15 min, post-trip 15 min, excess running 15 %, dwell 5 min (`config('movement.buffers')`). **Booking close decided:** 60 min before departure, automatic unless set manually (Revision 10). **Merge decided:** ±60 min and 2 km, config defaults (Revision 14) | **Approved**: buffers (2026-11-18), booking close (2026-12-01), merge part (2026-12-06, Revision 14) | Phase 5 (buffers), Phase 6 (close), Phase 8 (merge) |
 | D5 | Joining a published trip: instant confirmation or manager approval? | **Decision:** `auto_confirm` by default; `manager_approval` built and switchable by config; managers notified once per join. Either way pending bookings never hold seats (§11.1) | **Approved**: project owner, 2026-12-01 (Revision 10) | Phase 6 |
 | D6 | Vehicle size classes; vehicle home location | **Decision:** `size_class` ∈ `small`/`medium`/`large`; optional `home_location_id` on vehicles (FK `movement_locations`, nullOnDelete) | **Approved**: project owner, 2026-11-10 | Phase 3 |
 | D7 | May ordinary users see **individual** fleet identifiers (fleet number, plate) or per-vehicle status? | **Decision: no.** Ordinary users never see `fleet_number`, `plate_number`, per-vehicle status or any driver personal data; they see types, capacities and aggregate counts only (§13.2) | **Approved**: project owner, 2026-11-10 | Phase 3/7 |
 | D8 | Track licence number, category and expiry, and block expired licences? | **Decision:** track `licence_number` (nullable unique), `licence_category`, `licence_expires_on`. Phase 3 stores, displays and flags "expired / expiring within 30 days" in manager views; blocking assignment of expired licences is enforced in Phase 5 (§13.2) | **Approved**: project owner, 2026-11-10 | Phase 3 (tracking), Phase 5 (block) |
 | D9 | Passenger names / manifest per booking? | **Decision for Phase 6:** counts only, no names | **Approved for Phase 6**: project owner, 2026-12-01 (Revision 10). A manifest stays open for later (Phase 9 may revisit) | Phase 6 |
-| D10 | Approve Google Maps Platform billing and key ownership? | Start keyless (Phase 5); decide Phase 8's Maps part after 1–2 months. Clarified (Revision 6): Phase 5 uses no key, so D10 concerns the Phase 8 Maps part only. If the answer is "no key", the Maps part is deferred and Phase 8 ships without it (Revision 13) | Open | Phase 8, Maps part only (8C) |
+| D10 | Approve Google Maps Platform billing and key ownership? | Start keyless (Phase 5); decide Phase 8's Maps part after 1–2 months. Clarified (Revision 6): Phase 5 uses no key, so D10 concerns the Phase 8 Maps part only. If the answer is "no key", the Maps part is deferred and Phase 8 ships without it (Revision 13) | **"No key" for now** (2026-12-06, Revision 14): 8C deferred, not dropped; manual entry stays. Reopened only by a new approval | Phase 8, Maps part only (8C) |
 | D11 | **Application-wide** soft deletes for `users` and `branches` (Audit T-01/T-02)? | Recommended as a separate, cross-cutting application change outside the Movement module | Open | **No Movement phase** (independent of D19) |
 | D12 | Can branch managers see requests originating from their branch (read-only)? Should the movement manager also be a requester? Who gets `movement.reports.view` (reports_viewer, executive_manager)? | **Decision:** `supervisor` sees own requests only at launch. `movement_manager` does **not** get `movement.requests.create`. `movement.reports.view` goes to `movement_manager`, `super_admin` and `executive_manager` (role key VERIFIED); `reports_viewer` gets none | **Approved**: project owner, 2026-11-10 | Phase 2 |
 | D13 | May drivers record departure/arrival (and no-shows) themselves? | Yes, own trips only, manager can correct | Open | Phase 9 |
