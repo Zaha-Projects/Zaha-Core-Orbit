@@ -37,6 +37,14 @@ return [
         'joining_enabled' => filter_var(env('MOVEMENT_JOINING_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
+    'merge' => [
+        // Merge candidates (§12.1; D4 merge part Approved, Revision 14): same local date, departure within ± this many
+        // minutes of the target's, and stops matched by saved location or, without one, by coordinates within this
+        // distance.
+        'time_tolerance_minutes' => 60,
+        'distance_km' => 2,
+    ],
+
     'legacy' => [
         // Explicit "disaster-recovery backup verified" switch for legacy-table drop
         // migrations: they refuse to drop a table that still contains rows unless true.

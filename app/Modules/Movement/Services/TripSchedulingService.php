@@ -4,6 +4,7 @@ namespace App\Modules\Movement\Services;
 
 use App\Models\User;
 use App\Modules\Movement\Exceptions\IllegalMovementTransition;
+use App\Modules\Movement\Exceptions\MovementLockSetChanged;
 use App\Modules\Movement\Models\Booking;
 use App\Modules\Movement\Models\Driver;
 use App\Modules\Movement\Models\Location;
@@ -26,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  * vehicles, drivers) and re-validates under those locks; the caller's view of the data is never trusted.
  *
  * Trip transitions: draft → scheduled, scheduled → draft, draft/scheduled → cancelled (Phase 5, Revision 6);
- * scheduled → published, published → scheduled, published → cancelled (Phase 6, Revision 10). Draft, scheduled and
+ * scheduled → published, published → scheduled, published → cancelled (Phase 6, Revision 10). Merging and its revert
+ * are TripMergeService's (Phase 8A), which shares the stop and timing helpers marked @internal below. Draft, scheduled and
  * published trips can be edited; any edit of a scheduled or published trip must leave it valid (§15.3), otherwise
  * it is refused and nothing changes. Removing the vehicle or driver drops a scheduled or published trip to draft.
  * Authorization is done by the caller (TripPolicy). Notifications (§15.5, Revision 7) are written inside the same
@@ -164,21 +166,8 @@ class TripSchedulingService
                 throw new IllegalMovementTransition(__('movement.trips.errors.stop_referenced'));
             }
 
-            $next = $trip->stops()->where('sequence', $stop->sequence + 1)->first();
-            if ($next && $stop->sequence > 1) {
-                $both = $stop->running_seconds_from_previous !== null && $next->running_seconds_from_previous !== null;
-                $next->update([
-                    'running_seconds_from_previous' => $both ? $stop->running_seconds_from_previous + $next->running_seconds_from_previous : null,
-                    'distance_m_from_previous' => $stop->distance_m_from_previous !== null && $next->distance_m_from_previous !== null
-                        ? $stop->distance_m_from_previous + $next->distance_m_from_previous : null,
-                ]);
-            } elseif ($next) {
-                $next->update(['running_seconds_from_previous' => null, 'distance_m_from_previous' => null]); // it becomes the first stop
-            }
-
             $snapshot = $stop->only(['id', 'sequence', 'name']);
-            $stop->delete();
-            $this->renumber($trip, $trip->stops()->pluck('id')->all());
+            $this->detachStop($trip, $stop);
             $this->retime($trip);
             $this->assertStillValidIfScheduled($trip);
             MovementAudit::record('trip.stop_removed', $trip, $snapshot, null, $actor->id);
@@ -484,7 +473,7 @@ class TripSchedulingService
     {
         return MovementTransaction::run(function () use ($trip, $actor) {
             [$trip, , $legs] = $this->lockTripContext($trip);
-            $this->guardTransition($trip, Trip::STATUS_DRAFT);
+            $this->guardTransitionFrom($trip, Trip::STATUS_SCHEDULED, Trip::STATUS_DRAFT); // merged → draft is a merge revert
 
             $trip->update(['status' => Trip::STATUS_DRAFT]);
             MovementAudit::record('trip.unscheduled', $trip, ['status' => Trip::STATUS_SCHEDULED], ['status' => Trip::STATUS_DRAFT], $actor->id);
@@ -750,8 +739,9 @@ class TripSchedulingService
 
     /**
      * Locks for an operation that may change fulfilment: the request legs served by the trip, then the trip and its
-     * paired trip (ascending id). A leg that gained a booking while we waited for the trip lock is locked afterwards
-     * (out of order; a resulting deadlock is retried by MovementTransaction).
+     * paired trip (ascending id). If a leg gained a booking on the trip, or the pairing changed, while we waited for
+     * the trip lock, the lock set is stale: never lock out of order to catch up (§5.2, Revision 14 item 8); throw
+     * MovementLockSetChanged so MovementTransaction rolls back and retries with a fresh pre-read.
      *
      * @return array{0: Trip, 1: ?Trip, 2: Collection<int, MovementRequestLeg>}
      */
@@ -764,12 +754,11 @@ class TripSchedulingService
         $trips = MovementTransaction::lockTrips([$trip->id, $pairId]);
         $locked = $trips->get($trip->id) ?? throw new IllegalMovementTransition(__('movement.trips.errors.not_found'));
 
-        if ((int) $locked->paired_trip_id !== (int) $pairId && $locked->paired_trip_id) {
-            $trips = $trips->union(MovementTransaction::lockTrips([$locked->paired_trip_id]));
+        if ($locked->paired_trip_id && (int) $locked->paired_trip_id !== (int) $pairId) {
+            throw new MovementLockSetChanged();
         }
-        $missing = array_diff($legIds($locked->id), $legs->keys()->all());
-        if ($missing !== []) {
-            $legs = $legs->union(MovementTransaction::lockLegs($missing));
+        if (array_diff($legIds($locked->id), $legs->keys()->all()) !== []) {
+            throw new MovementLockSetChanged();
         }
 
         return [$locked, $locked->paired_trip_id ? $trips->get((int) $locked->paired_trip_id) : null, $legs];
@@ -971,7 +960,12 @@ class TripSchedulingService
         }
     }
 
-    private function clearPairing(Trip $trip, Trip $pair, User $actor): void
+    /**
+     * Unlink a pair: both legs lose the pairing and the wait reservations (§13.7). The caller holds both trip locks.
+     *
+     * @internal shared with TripMergeService (paired source, Revision 14 item 4)
+     */
+    public function clearPairing(Trip $trip, Trip $pair, User $actor): void
     {
         $flags = ['paired_trip_id' => null, 'vehicle_waits_between' => false, 'driver_waits_between' => false];
         foreach ([$trip, $pair] as $leg) {
@@ -1024,7 +1018,36 @@ class TripSchedulingService
             ?? throw new IllegalMovementTransition(__('movement.trips.errors.not_found'));
     }
 
-    private function insertStop(Trip $trip, array $attributes, int $position): TripStop
+    /**
+     * Delete an unreferenced stop and renumber; the two sections around it merge (running times and distances add
+     * up). The caller holds the trip lock and has checked that no booking references the stop.
+     *
+     * @internal shared with TripMergeService (revert)
+     */
+    public function detachStop(Trip $trip, TripStop $stop): void
+    {
+        $next = $trip->stops()->where('sequence', $stop->sequence + 1)->first();
+        if ($next && $stop->sequence > 1) {
+            $both = $stop->running_seconds_from_previous !== null && $next->running_seconds_from_previous !== null;
+            $next->update([
+                'running_seconds_from_previous' => $both ? $stop->running_seconds_from_previous + $next->running_seconds_from_previous : null,
+                'distance_m_from_previous' => $stop->distance_m_from_previous !== null && $next->distance_m_from_previous !== null
+                    ? $stop->distance_m_from_previous + $next->distance_m_from_previous : null,
+            ]);
+        } elseif ($next) {
+            $next->update(['running_seconds_from_previous' => null, 'distance_m_from_previous' => null]); // it becomes the first stop
+        }
+
+        $stop->delete();
+        $this->renumber($trip, $trip->stops()->pluck('id')->all());
+    }
+
+    /**
+     * Insert a stop at $position (1-based); later stops shift down. The caller holds the trip lock.
+     *
+     * @internal shared with TripMergeService
+     */
+    public function insertStop(Trip $trip, array $attributes, int $position): TripStop
     {
         $ids = $trip->stops()->pluck('id')->all();
         $this->renumber($trip, $ids, $position); // leave a gap at $position
@@ -1048,8 +1071,13 @@ class TripSchedulingService
         }
     }
 
-    /** Recompute planned times from the current first departure after a stop change; clear them if a section has no running time. */
-    private function retime(Trip $trip): void
+    /**
+     * Recompute planned times from the current first departure after a stop change; clear them if a section has no
+     * running time. The caller holds the trip lock.
+     *
+     * @internal shared with TripMergeService
+     */
+    public function retime(Trip $trip): void
     {
         $stops = $trip->stops()->get();
         $departure = $trip->planned_departure_at;

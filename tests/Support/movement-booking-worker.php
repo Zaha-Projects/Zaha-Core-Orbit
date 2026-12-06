@@ -1,12 +1,15 @@
 <?php
 
 /*
- * Child process for MovementBookingConcurrencyTest (plan §11.5–11.7, Phase 6A). Boots the application against the
+ * Child process for MovementBookingConcurrencyTest (plan §11.5–11.7, Phase 6A) and MovementTripMergeConcurrencyTest
+ * (§12.3, Phase 8A). Boots the application against the
  * same disposable MySQL database as the test, waits for a shared start instant so every worker acts at once, runs
  * one BookingService / TripSchedulingService operation and prints one JSON line with the outcome.
  *
  * Usage: php tests/Support/movement-booking-worker.php '<json>'
- *   {"op": "join|confirm|reduce|allocate|allocate_hold", "start_at": <unix float>, "mode": "auto_confirm|manager_approval", ...op args}
+ *   {"op": "join|confirm|reduce|allocate|allocate_hold|merge", "start_at": <unix float>, "mode": "auto_confirm|manager_approval", ...op args}
+ * "merge" previews and merges "sources" into "trip" as a manager would; when a join lands between its preview and its
+ * merge (the "trip changed" refusal) it previews again, up to 10 times.
  * Forced ordering (6B): "allocate_hold" allocates inside an outer transaction, so the leg lock is still held when it
  * returns; it then creates the "signal" file, holds the lock for "hold_ms" and commits. A worker with "wait_for" starts
  * its operation only once that file exists, so it runs while the lock is held and must wait for the commit.
@@ -19,7 +22,9 @@ use App\Modules\Movement\Models\MovementRequestLeg;
 use App\Modules\Movement\Models\Trip;
 use App\Modules\Movement\Models\TripStop;
 use App\Modules\Movement\Services\BookingService;
+use App\Modules\Movement\Services\TripMergeService;
 use App\Modules\Movement\Services\TripSchedulingService;
+use App\Modules\Movement\Exceptions\IllegalMovementTransition;
 use Illuminate\Support\Facades\DB;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -55,6 +60,25 @@ $allocate = fn () => app(TripSchedulingService::class)->allocateRequestLeg(
     User::query()->findOrFail($args['user'])
 );
 $committedAt = null;
+$attempts = null;
+$merge = function () use ($args, &$attempts) {
+    $merges = app(TripMergeService::class);
+    $actor = User::query()->findOrFail($args['user']);
+    $target = Trip::query()->findOrFail($args['trip']);
+    for ($attempts = 1; ; $attempts++) {
+        $preview = $merges->preview($target, $args['sources'], $actor);
+        if (! $preview['ok']) {
+            throw new IllegalMovementTransition(implode(' ', array_merge($preview['blockers'], $preview['conflicts'])));
+        }
+        try {
+            return $merges->merge($target, $args['sources'], $actor, 'Merge race', $preview['version']);
+        } catch (IllegalMovementTransition $e) {
+            if ($attempts >= 10 || $e->getMessage() !== __('movement.merge.errors.changed')) {
+                throw $e;
+            }
+        }
+    }
+};
 
 try {
     $result = match ($args['op']) {
@@ -67,6 +91,7 @@ try {
         'confirm' => app(BookingService::class)->confirm(Booking::query()->findOrFail($args['booking']), User::query()->findOrFail($args['user'])),
         'reduce' => app(BookingService::class)->reduceLeg(MovementRequestLeg::query()->findOrFail($args['leg']), User::query()->findOrFail($args['user']), (int) $args['pax'], 'Fewer volunteers'),
         'allocate' => $allocate(),
+        'merge' => $merge(),
         'allocate_hold' => (function () use ($allocate, $args, &$committedAt) {
             DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'); // as MovementTransaction does at top level
             DB::beginTransaction();
@@ -84,4 +109,5 @@ try {
     $outcome = ['ok' => false, 'class' => get_class($e), 'error' => $e->getMessage()];
 }
 $timing = isset($args['wait_for']) || $args['op'] === 'allocate_hold' ? ['started_at' => $startedAt, 'finished_at' => microtime(true), 'committed_at' => $committedAt] : [];
-echo json_encode($outcome + $timing + ['late' => $late]), "\n";
+$extra = $args['op'] === 'merge' ? ['attempts' => $attempts, 'started_at' => $startedAt, 'finished_at' => microtime(true)] : [];
+echo json_encode($outcome + $timing + $extra + ['late' => $late]), "\n";

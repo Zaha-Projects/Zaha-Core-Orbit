@@ -8,7 +8,7 @@ use Tests\TestCase;
 /**
  * Movement Phase 1: the never-used legacy A fleet-trip subsystem (trips, trip_segments, trip_rounds)
  * is fully retired. B, C and the old masters followed in their own phases (4B, 5A, 5B); only the 4B
- * request redirects remain, until Phase 12 (D23). DB-free on purpose (see docs/movement-module-implementation-plan.md §3).
+ * request redirects remain, until Phase 10 (D23; Revision 13 numbering). DB-free on purpose (see docs/movement-module-implementation-plan.md §3).
  */
 class MovementLegacyFleetTripRetirementTest extends TestCase
 {
@@ -54,9 +54,9 @@ class MovementLegacyFleetTripRetirementTest extends TestCase
      */
     public function test_legacy_b_redirect_routes_remain_until_phase_12(string $name): void
     {
-        // B route names resolve as redirects (Phase 4B) until Phase 12 (D23). C was retired in 5A and the old
+        // B route names resolve as redirects (Phase 4B) until Phase 10 (D23). C was retired in 5A and the old
         // masters with the officer dashboard in 5B; see MovementLegacyFleetMasterRetirementTest.
-        $this->assertNotNull(app('router')->getRoutes()->getByName($name), "Route [{$name}] must stay until Phase 12.");
+        $this->assertNotNull(app('router')->getRoutes()->getByName($name), "Route [{$name}] must stay until Phase 10.");
     }
 
     public function untouchedRouteNames(): array

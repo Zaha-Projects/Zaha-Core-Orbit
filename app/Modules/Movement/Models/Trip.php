@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  * Manual transitions: draft → scheduled, scheduled → draft, draft/scheduled → cancelled (Phase 5, Revision 6);
  * scheduled → published, published → scheduled, published → cancelled (Phase 6). A published trip also drops to
  * draft when its vehicle or driver is removed; that is a side effect of assignment, not a manual transition (§15.3).
- * Merging (Phase 8) and execution (Phase 10) extend TRANSITIONS in their phases.
+ * Merging (Phase 8A, §12.3–12.4): scheduled/published → merged, and merged → draft when the merge is reverted.
+ * Execution (Phase 9) extends TRANSITIONS in its phase.
  */
 class Trip extends Model
 {
@@ -24,12 +25,16 @@ class Trip extends Model
     public const STATUS_CANCELLED = 'cancelled';
     public const STATUS_MERGED = 'merged';
 
-    /** Manual transitions of Phases 5–6 (Revisions 6 and 10). */
+    /** Manual transitions of Phases 5–6 (Revisions 6 and 10) and merging (Phase 8A). */
     public const TRANSITIONS = [
         self::STATUS_DRAFT => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED],
-        self::STATUS_SCHEDULED => [self::STATUS_DRAFT, self::STATUS_PUBLISHED, self::STATUS_CANCELLED],
-        self::STATUS_PUBLISHED => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED],
+        self::STATUS_SCHEDULED => [self::STATUS_DRAFT, self::STATUS_PUBLISHED, self::STATUS_CANCELLED, self::STATUS_MERGED],
+        self::STATUS_PUBLISHED => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED, self::STATUS_MERGED],
+        self::STATUS_MERGED => [self::STATUS_DRAFT],
     ];
+
+    /** Trips that can be merged, as target or source (§12.3). */
+    public const MERGEABLE_STATUSES = [self::STATUS_SCHEDULED, self::STATUS_PUBLISHED];
 
     /** Trips planning may still change (§15.3, Revision 10 item 16). */
     public const EDITABLE_STATUSES = [self::STATUS_DRAFT, self::STATUS_SCHEDULED, self::STATUS_PUBLISHED];
@@ -91,6 +96,7 @@ class Trip extends Model
     public function bookings() { return $this->hasMany(Booking::class, 'movement_trip_id'); }
     public function countingBookings() { return $this->hasMany(Booking::class, 'movement_trip_id')->whereIn('status', Booking::COUNTING_STATUSES); }
     public function pairedTrip() { return $this->belongsTo(self::class, 'paired_trip_id'); }
+    public function mergedInto() { return $this->belongsTo(self::class, 'merged_into_trip_id'); }
     public function creator() { return $this->belongsTo(User::class, 'created_by'); }
     public function canceller() { return $this->belongsTo(User::class, 'cancelled_by'); }
 

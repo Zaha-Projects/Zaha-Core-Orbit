@@ -2,6 +2,7 @@
 
 namespace App\Modules\Movement\Support;
 
+use App\Modules\Movement\Exceptions\MovementLockSetChanged;
 use App\Modules\Movement\Models\Driver;
 use App\Modules\Movement\Models\MovementRequestLeg;
 use App\Modules\Movement\Models\Trip;
@@ -17,7 +18,9 @@ use Illuminate\Support\Facades\DB;
  *   ascending id. Bookings and stops are written only while their trip is locked.
  * - A top-level transaction runs at READ COMMITTED on MySQL, so every read taken after a lock is granted sees the
  *   latest committed rows (under REPEATABLE READ a plain read could use a snapshot older than the lock).
- * - A deadlock (1213) or lock-wait timeout (1205) retries the whole callback once (§5.2).
+ * - A deadlock (1213) or lock-wait timeout (1205) retries the whole callback once (§5.2). So does a lock set that
+ *   changed between the pre-read and the locks (MovementLockSetChanged, Revision 14 item 8): a service never takes a
+ *   lock out of order to catch up, it rolls back and starts again.
  *
  * Inside an outer transaction (e.g. a test's RefreshDatabase transaction) the callback simply joins it.
  */
@@ -44,6 +47,10 @@ final class MovementTransaction
                 return DB::transaction(fn () => $callback());
             } catch (QueryException $e) {
                 if (! $topLevel || $attempt >= $attempts || ! self::isConcurrencyError($e)) {
+                    throw $e;
+                }
+            } catch (MovementLockSetChanged $e) {
+                if (! $topLevel || $attempt >= $attempts) {
                     throw $e;
                 }
             }

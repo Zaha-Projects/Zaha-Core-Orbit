@@ -8,6 +8,7 @@ use App\Modules\Movement\Models\Location;
 use App\Modules\Movement\Models\Trip;
 use App\Modules\Movement\Models\TripStop;
 use App\Modules\Movement\Services\BookingService;
+use App\Modules\Movement\Services\TripMergeService;
 use App\Modules\Movement\Support\MovementTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -15,7 +16,8 @@ use Illuminate\Support\Collection;
 /**
  * Public trip pages (plan §16 screen 10, §10.2; Phase 6, Revisions 10–11):
  * (Phase 6's minimal published-trips list was replaced by the schedule in Phase 7: ScheduleController.)
- * - show: trip details with the per-section seat matrix;
+ * - show: trip details with the per-section seat matrix. A merged trip redirects to the trip it was merged into (following a
+ *   chain of merges) when the viewer may see that trip; otherwise it stays 404 (Revision 14 item 5);
  * - suggestions: JSON for the request form's suggested published trips (§8.2, Revision 10 item 11).
  * Public data only (D7): stops, times, vehicle type and seats; never the driver, bookers, fleet number or plate.
  */
@@ -25,9 +27,15 @@ class PublicTripController extends Controller
     {
     }
 
-    public function show(Request $request, Trip $trip)
+    public function show(Request $request, Trip $trip, TripMergeService $merges)
     {
         $user = $request->user();
+        if ($trip->status === Trip::STATUS_MERGED) {
+            $target = $merges->finalTarget($trip);
+            abort_unless($target && $user->can('viewPublic', $target), 404);
+
+            return redirect()->route('movement.published.show', $target);
+        }
         abort_unless($user->can('viewPublic', $trip), 404); // Revision 11 item 2: not visible → not found
 
         $trip->load(['stops', 'vehicle.vehicleType']);

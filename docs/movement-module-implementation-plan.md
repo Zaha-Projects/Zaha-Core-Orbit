@@ -1178,6 +1178,8 @@ The result is a ranked list with reasons: shared sections, extra minutes, seat h
 
 ### 12.2 Merging requests before scheduling (planning-time consolidation)
 
+> **Not built (Revision 14 item 7).** The existing flow covers it: create one trip, add the stops, allocate each approved leg (§11.6). The text below is kept for reference.
+
 - The manager selects several approved request legs and chooses "Plan one trip".
 - The planner pre-builds stops from their places, ordered by proximity to the main direction, and the manager adjusts them.
 - One trip is created with one request booking per leg.
@@ -1197,7 +1199,7 @@ sequenceDiagram
     S->>DB: lock T and S1..Sn (ascending id) FOR UPDATE
     S->>DB: lock T's vehicle (and the S vehicles being released) — ascending id
     S->>DB: lock T's driver (and the S drivers being released) — ascending id
-    S->>DB: lock bookings of T and S1..Sn FOR UPDATE (rows already guarded by trip locks; re-read fresh)
+    Note over S,DB: no booking-row locks: bookings are guarded by their trip's lock and re-read fresh (Revision 14 item 9)
     S->>DB: re-validate everything (see rules) — abort whole transaction on any failure
     S->>DB: insert missing stops into T; move bookings (trip_id + stop ids remapped)
     S->>DB: S.status = merged, S.merged_into_trip_id = T (S keeps its stops & history)
@@ -2168,6 +2170,16 @@ flowchart LR
   5. **Rollback:** code only. Revert the Phase 7 commit; no data changes.
 
 ### Phase 8 — Planner tools: consolidation, merging and Maps Platform (Revision 13: old Phases 8 + 9)
+- **Status: 8A COMPLETE in code (2026-12-06), not yet deployed; 8B not started.** Commits: Revision 14 `69e7bca`; 8A in the commit that adds this line. Light checks + concurrency only.
+- **Built in 8A (Revision 14):**
+  - `movement_trip_merges` (category 3, `down()` refuses with rows) and `TripMerge`;
+  - `TripMergeService`: `candidatesFor()` (trips and request legs, ±60 min, 2 km), `preview()` (the full merge under locks, rolled back; returns stops, times, loads, conflicts, blockers, new sections needing minutes, the paired-source warning and a version), `merge()` (refused if the version changed), `revert()`, `finalTarget()`;
+  - transitions `scheduled`/`published → merged` and `merged → draft`; `unschedule()` now requires `scheduled`;
+  - config `movement.merge.time_tolerance_minutes` and `distance_km`;
+  - the `lockTripContext` lock-order fix (`MovementLockSetChanged`, retried by `MovementTransaction`);
+  - the public page of a merged trip redirects to its final target when the viewer may see it, else 404.
+  - Implementation choices: the target keeps its planned departure; only stops used by the sources' active bookings are mapped; an unmatched stop is inserted right after the last matched one; on revert an unused inserted stop is removed and the two sections around it add up (as `removeStop` does), so the target's running time after a revert can be longer than before the merge.
+- **Verification state (8A):** disposable MySQL 8.0 / PHP 8.3; logs in `/home/hp/movement-test-logs/phase8a-2026-12-06`. Light checks (`php -l`, lang keys ar/en, route names); `MovementTripMergeServiceTest`; the merge race (`MovementTripMergeConcurrencyTest`); `MovementTripConcurrencyTest` and `MovementBookingConcurrencyTest` (re-run for the `lockTripContext` change). Not run: the full suite, the baseline comparison, every other suite (including `MovementTripSchedulingServiceTest`, whose transition-map assertion was updated, and `MovementLegacyFleetTripRetirementTest`, whose comments were updated).
 - **Objective:** manager-controlled merges, and (optional) computed routes and place search.
 - **Scope, merging part (required; old Phase 8):**
   - `movement_trip_merges` (§7.11), `TripMergeService` (candidates, preview, merge, revert; §12.1, §12.3, §12.4), screen 13, merge and revert notifications (§15.5);

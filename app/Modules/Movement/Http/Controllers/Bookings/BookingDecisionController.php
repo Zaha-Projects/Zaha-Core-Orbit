@@ -15,7 +15,7 @@ use Illuminate\Validation\Rule;
 /**
  * Manager booking management (plan §16 screen 12, §15.4; Phase 6B): every booking, confirm/reject pending bookings
  * (manager_approval mode, D5), cancel any join booking with a reason. Needs movement.bookings.manage. Not throttled
- * (§11.7). Manager-created bookings are Phase 10 (Revision 10 item 8).
+ * (§11.7). Manager-created bookings are Phase 9 (Revision 10 item 8; Revision 13 numbering).
  */
 class BookingDecisionController extends Controller
 {

@@ -336,6 +336,22 @@ return [
             'serving_trip_in_progress' => 'The request cannot be cancelled: a trip serving it is already in progress.',
         ],
     ],
+    'merge' => [
+        // Phase 8A (§12; Revision 14): messages of TripMergeService. The merge screen is 8B.
+        'errors' => [
+            'reason_required' => 'A reason is required.',
+            'no_sources' => 'Choose at least one other trip to merge into this one.',
+            'target_status' => 'Only a scheduled or published trip can receive a merge.',
+            'source_status' => 'Trip :trip cannot be merged: only scheduled or published trips can.',
+            'changed' => 'One of the trips changed after the preview. Preview the merge again.',
+            'same_user' => 'These users have an active booking on more than one of the trips: :users. Cancel one of their bookings first.',
+            'minutes_required' => 'Enter the running minutes of every new section: :sections.',
+            'leg_over_allocated' => 'Request :request would have more passengers allocated than it asked for.',
+            'already_reverted' => 'This merge has already been reverted.',
+            'revert_target_status' => 'A merge can be reverted only while the trip it went into is scheduled or published.',
+            'revert_source_overflow' => 'The bookings moved back no longer fit the seats of trip :trip.',
+        ],
+    ],
     'trips' => [
         'public_page' => 'Public trip page',
         'publish' => 'Publish',
@@ -491,6 +507,7 @@ return [
             'joining_disabled' => 'Publishing and joining are switched off for now.',
             'close_after_departure' => 'Booking cannot close after the planned departure.',
             'not_found' => 'The trip or stop was not found.',
+            'changed_retry' => 'The trip changed while it was being saved. Please try again.',
             'not_editable' => 'Only draft, scheduled or published trips can be changed.',
             'illegal_from' => 'The trip cannot move from ":from" to ":to".',
             'reason_required' => 'A cancellation reason is required.',

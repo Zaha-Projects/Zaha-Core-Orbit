@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Read-only report of users still holding the legacy transport/movement roles that the
- * Movement plan retires in Phase 12 (§14.2 retirement procedure, D3). Performs SELECTs only.
+ * Movement plan retires in Phase 10 (Revision 13 numbering; §14.2 retirement procedure, D3). Performs SELECTs only.
  */
 class MovementLegacyRoleHolders extends Command
 {

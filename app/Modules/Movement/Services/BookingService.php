@@ -26,7 +26,7 @@ use Illuminate\Database\QueryException;
  *   database backstop; a repeated client_token returns the existing booking (§11.7).
  *
  * Only join bookings are cancelled here; request bookings are released through TripSchedulingService::deallocate()
- * (they change fulfilment) or by cancelling the request. Manager-created bookings are Phase 10 (Revision 10 item 8).
+ * (they change fulfilment) or by cancelling the request. Manager-created bookings are Phase 9 (Revision 10 item 8; Revision 13 numbering).
  * Authorization is done by the caller (BookingPolicy, MovementRequestPolicy). Notifications (6B, §15.5, Revisions
  * 10–11) are written inside the same transaction, so a refused operation sends nothing.
  */
