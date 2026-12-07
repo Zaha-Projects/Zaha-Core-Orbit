@@ -246,6 +246,55 @@ class MovementTripMergeServiceTest extends TestCase
         $this->refused(fn () => $this->trips()->schedule($reverted, $this->actor()));
     }
 
+    /** Every stop's planned times and section values, for exact comparisons (Revision 15). */
+    private function timing(Trip $trip): array
+    {
+        $trip = $trip->fresh();
+
+        return [
+            'trip' => [$this->localTime($trip->planned_departure_at), $this->localTime($trip->planned_arrival_at), $this->localTime($trip->blocked_from), $this->localTime($trip->blocked_until)],
+            'stops' => $trip->stops()->get()->map(fn ($s) => [$s->name, $s->running_seconds_from_previous, $s->distance_m_from_previous, $this->localTime($s->planned_arrival_at), $this->localTime($s->planned_departure_at)])->all(),
+        ];
+    }
+
+    public function test_merge_then_revert_gives_back_the_targets_original_section_times_exactly(): void
+    {
+        $target = $this->trip([$this->a, $this->b, $this->c], '2030-01-15 08:00');
+        $this->trips()->updateStop($target, $this->stopAt($target, 2), $this->actor(), ['distance_m' => 21000]);
+        $source = $this->trip([$this->a, $this->d, $this->c], '2030-01-15 08:20');
+        $this->join($source, 1, 2, 2);
+        $before = $this->timing($target);
+
+        $preview = $this->merges()->preview($target, [$source->id], $this->actor());
+        $merged = $this->mergeNow($target, [$source], array_fill_keys(array_column($preview['sections'], 'key'), 20));
+        $this->assertNotSame($before, $this->timing($merged));
+
+        $this->merges()->revert(TripMerge::query()->sole(), $this->actor(), 'Back to two trips');
+
+        $this->assertSame($before, $this->timing($target), 'running seconds, distances and every planned time are restored');
+    }
+
+    public function test_an_arrive_by_target_keeps_its_arrival_and_departs_earlier_then_reverts_exactly(): void
+    {
+        $target = $this->trip([$this->a, $this->b, $this->c], '2030-01-15 08:00');
+        $c = $this->stopAt($target, 3);
+        $target = $this->trips()->setTimetable($target, $this->actor(), [], [], ['type' => Trip::ANCHOR_ARRIVE_BY, 'at' => $this->local('2030-01-15 09:15'), 'stop_id' => $c->id]);
+        $this->assertSame([Trip::ANCHOR_ARRIVE_BY, $c->id], [$target->timetable_anchor, (int) $target->timetable_anchor_stop_id]);
+        $source = $this->trip([$this->a, $this->d, $this->c], '2030-01-15 08:20');
+        $this->join($source, 1, 2, 2);
+        $before = $this->timing($target);
+
+        $preview = $this->merges()->preview($target, [$source->id], $this->actor(), ['s'.$this->stopAt($source, 2)->id => 20, 't'.$this->stopAt($target, 2)->id => 25]);
+        $this->assertSame(['2030-01-15 07:38', '2030-01-15 09:15'], [$preview['stops'][0]['departure'], $preview['stops'][count($preview['stops']) - 1]['arrival']], 'the preview shows the new times');
+        $merged = $this->merges()->merge($target, [$source->id], $this->actor(), 'Low demand', $preview['version'], ['s'.$this->stopAt($source, 2)->id => 20, 't'.$this->stopAt($target, 2)->id => 25]);
+
+        // A→D 23 + 5 + D→B 29 + 5 + B→C 35 = 97 minutes before 09:15.
+        $this->assertSame(['2030-01-15 07:38', '2030-01-15 09:15'], [$this->localTime($merged->planned_departure_at), $this->localTime($merged->planned_arrival_at)]);
+
+        $this->merges()->revert(TripMerge::query()->sole(), $this->actor(), 'Back to two trips');
+        $this->assertSame($before, $this->timing($target));
+    }
+
     public function test_revert_keeps_an_inserted_stop_that_a_later_booking_uses(): void
     {
         $target = $this->trip([$this->a, $this->b, $this->c], '2030-01-15 08:00');

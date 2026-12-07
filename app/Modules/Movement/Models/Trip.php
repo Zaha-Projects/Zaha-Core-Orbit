@@ -25,6 +25,11 @@ class Trip extends Model
     public const STATUS_CANCELLED = 'cancelled';
     public const STATUS_MERGED = 'merged';
 
+    /** How the timetable was set (§9.4, Revision 15); null (timed before the column existed) counts as depart_at. */
+    public const ANCHOR_DEPART_AT = 'depart_at';
+    public const ANCHOR_ARRIVE_BY = 'arrive_by';
+    public const ANCHOR_LATEST = 'latest';
+
     /** Manual transitions of Phases 5–6 (Revisions 6 and 10) and merging (Phase 8A). */
     public const TRANSITIONS = [
         self::STATUS_DRAFT => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED],
@@ -63,7 +68,7 @@ class Trip extends Model
     protected $table = 'movement_trips';
 
     protected $fillable = [
-        'reference_no', 'status', 'vehicle_id', 'driver_id', 'seat_capacity', 'planned_departure_at', 'planned_arrival_at',
+        'reference_no', 'status', 'vehicle_id', 'driver_id', 'seat_capacity', 'planned_departure_at', 'planned_arrival_at', 'timetable_anchor', 'timetable_anchor_stop_id',
         'pre_trip_buffer_minutes', 'post_trip_buffer_minutes', 'blocked_from', 'blocked_until', 'paired_trip_id',
         'vehicle_waits_between', 'driver_waits_between', 'allows_join', 'booking_closes_at', 'booking_closes_manually', 'estimated_distance_m',
         'estimated_duration_s', 'route_source', 'merged_into_trip_id', 'published_at', 'published_by', 'cancelled_at',

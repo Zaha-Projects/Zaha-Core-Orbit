@@ -10,6 +10,7 @@ use App\Modules\Movement\Models\TripMerge;
 use App\Modules\Movement\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Str;
 use Tests\Support\MovementTripFixtures;
 use Tests\TestCase;
 
@@ -101,8 +102,8 @@ class MovementTripMergeConcurrencyTest extends TestCase
         return $loads;
     }
 
-    /** @return array{0: Trip, 1: Trip, 2: list<int>, 3: list<int>, 4: array} target, source, target joins, source joins, merge outcome */
-    private function race(int $targetSeats, int $sourceSeats, int $targetBooked, int $sourceBooked, int $joinsEach): array
+    /** @return array{0: Trip, 1: Trip} a published target (08:00) and source (08:30) over A → B → C, with A → C bookings */
+    private function targetAndSource(int $targetSeats, int $sourceSeats, int $targetBooked, int $sourceBooked): array
     {
         [$a, $b, $c] = [
             Location::create(['name_en' => 'A', 'name_ar' => 'A', 'latitude' => 31.95, 'longitude' => 35.91, 'is_active' => true]),
@@ -116,6 +117,14 @@ class MovementTripMergeConcurrencyTest extends TestCase
                 app(BookingService::class)->join($trip, $this->user(), ['pickup_stop_id' => $this->stopAt($trip, 1)->id, 'dropoff_stop_id' => $this->stopAt($trip, 3)->id, 'passenger_count' => $pax]);
             }
         }
+
+        return [$target, $source];
+    }
+
+    /** @return array{0: Trip, 1: Trip, 2: list<int>, 3: list<int>, 4: array} target, source, target joins, source joins, merge outcome */
+    private function race(int $targetSeats, int $sourceSeats, int $targetBooked, int $sourceBooked, int $joinsEach): array
+    {
+        [$target, $source] = $this->targetAndSource($targetSeats, $sourceSeats, $targetBooked, $sourceBooked);
 
         $spans = [[1, 2], [1, 3], [2, 3]];
         $jobs = [];
@@ -131,6 +140,53 @@ class MovementTripMergeConcurrencyTest extends TestCase
         $merge = array_pop($results);
 
         return [$target->fresh(), $source->fresh(), array_slice($results, 0, $joinsEach), array_slice($results, $joinsEach), $merge];
+    }
+
+    /**
+     * Forced order (step 1): the merge holds its locks after writing; one join on each trip starts only then, so it
+     * waits for the merge's commit. @return array{0: Trip, 1: Trip, 2: array, 3: array, 4: array}
+     */
+    private function joinsBehindAMerge(int $targetSeats, int $targetBooked, int $sourceBooked): array
+    {
+        [$target, $source] = $this->targetAndSource($targetSeats, 10, $targetBooked, $sourceBooked);
+        $signal = sys_get_temp_dir().'/movement-merge-lock-'.Str::uuid();
+        $join = fn (Trip $trip) => ['op' => 'join', 'trip' => $trip->id, 'user' => $this->user()->id, 'pickup' => $this->stopAt($trip, 1)->id, 'dropoff' => $this->stopAt($trip, 3)->id, 'pax' => 1, 'wait_for' => $signal];
+        try {
+            [$merge, $onTarget, $onSource] = $this->parallel([
+                ['op' => 'merge_hold', 'trip' => $target->id, 'sources' => [$source->id], 'user' => $this->actor()->id, 'signal' => $signal, 'hold_ms' => 3000],
+                $join($target),
+                $join($source),
+            ]);
+        } finally {
+            @unlink($signal);
+        }
+
+        $this->assertTrue($merge['ok'], json_encode($merge));
+        foreach ([$onTarget, $onSource] as $joined) {
+            $this->assertGreaterThanOrEqual($merge['committed_at'], $joined['finished_at'], 'The join finished only after the merge committed.');
+        }
+        $this->assertSame(__('movement.bookings.errors.not_joinable'), $onSource['error'] ?? null, 'a join behind the merge sees the merged source');
+
+        return [$target->fresh(), $source->fresh(), $merge, $onTarget, $onSource];
+    }
+
+    public function test_a_join_waiting_behind_a_merge_lands_on_the_target_and_one_on_the_source_is_refused(): void
+    {
+        [$target, $source, $merge, $onTarget] = $this->joinsBehindAMerge(30, 2, 3);
+
+        $this->assertTrue($onTarget['ok'], json_encode($onTarget));
+        $this->assertSame($target->id, (int) Booking::query()->findOrFail($onTarget['id'])->movement_trip_id);
+        $this->assertSame([Trip::STATUS_MERGED, 0], [$source->status, Booking::query()->where('movement_trip_id', $source->id)->whereIn('status', Booking::ACTIVE_STATUSES)->count()]);
+        $this->assertSame([1 => 6, 2 => 6], $this->loads($target), '2 + 3 moved + 1 joined after the merge');
+        fwrite(STDERR, sprintf("\n[merge forced order] join waited %.2fs behind the merge\n", $onTarget['finished_at'] - $onTarget['started_at']));
+    }
+
+    public function test_a_merge_that_exactly_fills_the_target_succeeds_and_joins_behind_it_are_refused(): void
+    {
+        [$target, , , $onTarget] = $this->joinsBehindAMerge(12, 7, 5);
+
+        $this->assertFalse($onTarget['ok'], 'the target is full after the merge');
+        $this->assertSame([1 => 12, 2 => 12], $this->loads($target), 'exactly the seats offered, never more');
     }
 
     public function test_a_merge_racing_joins_on_both_trips_moves_every_source_booking_and_never_oversells(): void

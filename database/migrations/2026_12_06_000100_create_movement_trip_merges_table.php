@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Schema;
  * - FKs follow D19: both trips restrict (trips are never deleted, §7.12); the actor columns null on delete.
  * - booking_map: {booking_id: {from_trip_id, from_pickup_stop_id, from_dropoff_stop_id, to_pickup_stop_id, to_dropoff_stop_id}}.
  * - added_target_stop_ids: the stops inserted into the target by this merge.
+ * - target_timing_before (Revision 15, added before any merge existed): the target's planned departure before and
+ *   after the merge, and, per target stop whose preceding section the merge changed, its previous stop, running
+ *   seconds and distance before the merge, so a revert restores the original section times exactly.
  */
 return new class extends Migration {
     private const TABLE = 'movement_trip_merges';
@@ -26,6 +29,7 @@ return new class extends Migration {
             $table->foreignId('source_trip_id')->constrained('movement_trips')->restrictOnDelete();
             $table->json('booking_map');
             $table->json('added_target_stop_ids');
+            $table->json('target_timing_before');
             $table->text('reason');
             $table->foreignId('merged_by')->nullable()->constrained('users')->nullOnDelete();
             $table->dateTime('merged_at');

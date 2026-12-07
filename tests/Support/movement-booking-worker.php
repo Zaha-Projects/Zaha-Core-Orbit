@@ -9,7 +9,8 @@
  * Usage: php tests/Support/movement-booking-worker.php '<json>'
  *   {"op": "join|confirm|reduce|allocate|allocate_hold|merge", "start_at": <unix float>, "mode": "auto_confirm|manager_approval", ...op args}
  * "merge" previews and merges "sources" into "trip" as a manager would; when a join lands between its preview and its
- * merge (the "trip changed" refusal) it previews again, up to 10 times.
+ * merge (the "trip changed" refusal) it previews again, up to 10 times. "merge_hold" previews, then merges inside an
+ * outer transaction like "allocate_hold": it creates "signal" while its locks are held, holds them "hold_ms", commits.
  * Forced ordering (6B): "allocate_hold" allocates inside an outer transaction, so the leg lock is still held when it
  * returns; it then creates the "signal" file, holds the lock for "hold_ms" and commits. A worker with "wait_for" starts
  * its operation only once that file exists, so it runs while the lock is held and must wait for the commit.
@@ -92,6 +93,24 @@ try {
         'reduce' => app(BookingService::class)->reduceLeg(MovementRequestLeg::query()->findOrFail($args['leg']), User::query()->findOrFail($args['user']), (int) $args['pax'], 'Fewer volunteers'),
         'allocate' => $allocate(),
         'merge' => $merge(),
+        'merge_hold' => (function () use ($args, &$committedAt) {
+            $merges = app(TripMergeService::class);
+            $actor = User::query()->findOrFail($args['user']);
+            $target = Trip::query()->findOrFail($args['trip']);
+            $preview = $merges->preview($target, $args['sources'], $actor);
+            if (! $preview['ok']) {
+                throw new IllegalMovementTransition(implode(' ', array_merge($preview['blockers'], $preview['conflicts'])));
+            }
+            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            DB::beginTransaction();
+            $merged = $merges->merge($target, $args['sources'], $actor, 'Merge race', $preview['version']); // locks stay held
+            touch($args['signal']);
+            usleep(1000 * (int) $args['hold_ms']);
+            $committedAt = microtime(true);
+            DB::commit();
+
+            return $merged;
+        })(),
         'allocate_hold' => (function () use ($allocate, $args, &$committedAt) {
             DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'); // as MovementTransaction does at top level
             DB::beginTransaction();
@@ -108,6 +127,6 @@ try {
 } catch (Throwable $e) {
     $outcome = ['ok' => false, 'class' => get_class($e), 'error' => $e->getMessage()];
 }
-$timing = isset($args['wait_for']) || $args['op'] === 'allocate_hold' ? ['started_at' => $startedAt, 'finished_at' => microtime(true), 'committed_at' => $committedAt] : [];
+$timing = isset($args['wait_for']) || in_array($args['op'], ['allocate_hold', 'merge_hold'], true) ? ['started_at' => $startedAt, 'finished_at' => microtime(true), 'committed_at' => $committedAt] : [];
 $extra = $args['op'] === 'merge' ? ['attempts' => $attempts, 'started_at' => $startedAt, 'finished_at' => microtime(true)] : [];
 echo json_encode($outcome + $timing + $extra + ['late' => $late]), "\n";

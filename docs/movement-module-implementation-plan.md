@@ -297,6 +297,11 @@
 > 9. **§12.3:** the "lock bookings of T and S1..Sn FOR UPDATE" step is dropped. Bookings rely on their trip's lock, as §5.2 and the code do.
 > 10. **Stops added by a merge:** the manager enters the running minutes of every new section in the preview (no Maps; as in Phase 5). The merge refuses while one is missing.
 > 11. **Comments citing old phase numbers** (Revision 13 item 6): updated where they would mislead a reader; the historical migration comment and the test name `…_until_phase_12` stay as they are.
+>
+> **Revision 15 (2026-12-07), owner-approved, recorded with the 8A follow-up** (answers to the 8A questions):
+> 1. **Exact revert of the target's times.** `movement_trip_merges` gains `target_timing_before` JSON (§7.11): the target's departure before and after the merge, and, for each target stop whose preceding section the merge changed, its previous stop, running seconds and distance. A revert puts those sections back where the original neighbour is back, and restores the departure when nothing retimed the target since. Owner-approved change to the 8A create migration (`2026_12_06_000100`), made before any deployment or merge existed; still category 3.
+> 2. **The target keeps its timing anchor.** A depart-at trip keeps its departure; an arrive-by trip keeps its arrival at the anchor stop, so its departure moves earlier; a "latest" trip gets the latest departure that meets every deadline, including the moved bookings. The preview shows the new times; deadlines and resources are re-checked under the locks as before.
+> 3. **The anchor is stored** (the plan did not store it; the owner chose this on 2026-12-07): `movement_trips.timetable_anchor` (`depart_at` | `arrive_by` | `latest`, nullable: null = timed before the column, treated as depart-at) and `timetable_anchor_stop_id` (FK `movement_trip_stops`, null on delete), written by `setTimetable()` (§7.8, §9.4). New migration `2026_12_07_000100`, category 5: `down()` refuses while any trip has an anchor. Only the merge and its revert follow the anchor; the other stop edits keep today's rule (the departure stays).
 
 ## Labels
 
@@ -691,6 +696,7 @@ Free text cannot support either reliably. Requesters may still enter a custom pl
 | `vehicle_id` FK nullable restrict; `driver_id` FK nullable restrict | assignment |
 | `seat_capacity` unsigned smallint **nullable** | snapshot ≤ vehicle capacity; the manager may hold back seats. Empty on a new draft until the manager sets it or the first vehicle assignment fills it; allocation needs it (Revision 6) |
 | `planned_departure_at`, `planned_arrival_at` datetime | denormalised from the first and last stop |
+| `timetable_anchor` string nullable; `timetable_anchor_stop_id` FK stops nullable (Revision 15) | how the timetable was set (`depart_at` / `arrive_by` / `latest`); a merge keeps it |
 | `pre_trip_buffer_minutes`, `post_trip_buffer_minutes` smallint | defaults from `config/movement.php` |
 | `blocked_from`, `blocked_until` datetime | `planned_departure_at − pre`, `planned_arrival_at + post`; the vehicle and driver are busy in this window |
 | `paired_trip_id` FK self nullable; `vehicle_waits_between` bool; `driver_waits_between` bool | a round trip served as two linked trips; reservation semantics in §13.7 |
@@ -745,6 +751,7 @@ Free text cannot support either reliably. Requesters may still enter a custom pl
 | `target_trip_id`, `source_trip_id` FK restrict | |
 | `booking_map` JSON | `{booking_id: {from_trip_id, from_pickup_stop_id, from_dropoff_stop_id, to_pickup_stop_id, to_dropoff_stop_id}}` |
 | `added_target_stop_ids` JSON | stops inserted into the target during the merge |
+| `target_timing_before` JSON (Revision 15) | the target's departure before/after, and the original section values of the target stops whose section changed, for an exact revert |
 | `reason` text; `merged_by`, `merged_at` | |
 | `reverted_by`, `reverted_at`, `revert_reason` nullable | |
 
@@ -2178,7 +2185,9 @@ flowchart LR
   - config `movement.merge.time_tolerance_minutes` and `distance_km`;
   - the `lockTripContext` lock-order fix (`MovementLockSetChanged`, retried by `MovementTransaction`);
   - the public page of a merged trip redirects to its final target when the viewer may see it, else 404.
-  - Implementation choices: the target keeps its planned departure; only stops used by the sources' active bookings are mapped; an unmatched stop is inserted right after the last matched one; on revert an unused inserted stop is removed and the two sections around it add up (as `removeStop` does), so the target's running time after a revert can be longer than before the merge.
+  - Implementation choices: only stops used by the sources' active bookings are mapped; an unmatched stop is inserted right after the last matched one; on revert an unused inserted stop is removed.
+  - **Owner answers on 8A (2026-12-07, Revision 15):** (1) a revert restores the target's original section times and departure exactly (`target_timing_before`); (2) the target keeps its timing anchor, which is now stored on the trip.
+- **8A follow-up (2026-12-07, approved exception, one disposable MySQL; logs `/home/hp/movement-test-logs/phase8-steps01-2026-12-07`):** `MovementTripSchedulingServiceTest` (28) and `MovementLegacyFleetTripRetirementTest` (33, including data rows), both changed in 8A, pass; `MovementTripMergeServiceTest` (14, including the exact revert and the arrive-by anchor) passes; `MovementTripMergeConcurrencyTest` (4: the two random races and two forced-order tests — a join waiting behind a merge lands on the target while one on the source is refused; a merge that exactly fills the target succeeds and the joins behind it are refused) passes. 64 tests, 830 assertions.
 - **Verification state (8A):** disposable MySQL 8.0 / PHP 8.3; logs in `/home/hp/movement-test-logs/phase8a-2026-12-06`. Light checks (`php -l`, lang keys ar/en, route names); `MovementTripMergeServiceTest`; the merge race (`MovementTripMergeConcurrencyTest`); `MovementTripConcurrencyTest` and `MovementBookingConcurrencyTest` (re-run for the `lockTripContext` change). Not run: the full suite, the baseline comparison, every other suite (including `MovementTripSchedulingServiceTest`, whose transition-map assertion was updated, and `MovementLegacyFleetTripRetirementTest`, whose comments were updated).
 - **Objective:** manager-controlled merges, and (optional) computed routes and place search.
 - **Scope, merging part (required; old Phase 8):**

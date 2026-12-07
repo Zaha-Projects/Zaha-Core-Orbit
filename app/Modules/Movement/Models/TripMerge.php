@@ -14,13 +14,14 @@ class TripMerge extends Model
     protected $table = 'movement_trip_merges';
 
     protected $fillable = [
-        'target_trip_id', 'source_trip_id', 'booking_map', 'added_target_stop_ids', 'reason',
+        'target_trip_id', 'source_trip_id', 'booking_map', 'added_target_stop_ids', 'target_timing_before', 'reason',
         'merged_by', 'merged_at', 'reverted_by', 'reverted_at', 'revert_reason',
     ];
 
     protected $casts = [
         'booking_map' => 'array',
         'added_target_stop_ids' => 'array',
+        'target_timing_before' => 'array',
         'merged_at' => 'datetime',
         'reverted_at' => 'datetime',
     ];

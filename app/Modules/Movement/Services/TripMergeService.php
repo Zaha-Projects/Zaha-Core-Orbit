@@ -39,7 +39,10 @@ use RuntimeException;
  * Inserted stops: a source stop with no matching target stop (same saved location, or coordinates within the distance
  * threshold, with the pickup/drop-off flag it needs) is inserted after the last matched stop, keeping the source's
  * order. The manager gives the running minutes of every new section (Revision 14 item 10), keyed 't<target stop id>'
- * or 's<source stop id>' (the stop that ends the section). The target keeps its planned departure.
+ * or 's<source stop id>' (the stop that ends the section). The target keeps its timing anchor (Revision 15): a depart-at
+ * trip keeps its departure, an arrive-by trip its arrival at the anchor stop, a "latest" trip gets the latest departure
+ * that meets every deadline. The merge row records the target's section times and departure, so a revert restores
+ * them exactly.
  * Notifications and the UI are 8B; this service sends none.
  */
 class TripMergeService
@@ -218,6 +221,20 @@ class TripMergeService
 
         $warnings = $this->pairWarnings($sources, $trips);
         $durationBefore = $target->estimated_duration_s;
+        $anchorArrival = $target->timetable_anchor === Trip::ANCHOR_ARRIVE_BY && $target->timetable_anchor_stop_id
+            ? $targetStops->firstWhere('id', (int) $target->timetable_anchor_stop_id)?->planned_arrival_at : null;
+        $timingBefore = ['departure_before' => $target->planned_departure_at?->format('Y-m-d H:i:s'), 'sections' => []];
+        foreach ($sections as $section) {
+            if (str_starts_with($section['key'], 't')) {
+                $stop = $targetStops->firstWhere('id', (int) substr($section['key'], 1));
+                $previous = $originalPrevious[$section['key']];
+                $timingBefore['sections'][$stop->id] = [
+                    'previous_stop_id' => $previous === null ? null : (int) substr($previous, 1),
+                    'running_seconds_from_previous' => $stop->running_seconds_from_previous,
+                    'distance_m_from_previous' => $stop->distance_m_from_previous,
+                ];
+            }
+        }
 
         // Writes: insert stops, set the new sections, retime (the departure stays), move bookings, retire sources.
         $stopIdOf = $targetStops->mapWithKeys(fn (TripStop $s) => ['t'.$s->id => $s->id])->all();
@@ -240,8 +257,6 @@ class TripMergeService
                 'distance_m_from_previous' => null,
             ]);
         }
-        $this->scheduling->retime($target);
-
         $cleared = [];
         foreach ($sources as $source) {
             if ($source->paired_trip_id && ! isset($cleared[$source->id])) {
@@ -276,6 +291,10 @@ class TripMergeService
                 MovementAudit::record('trip.merged_into', $source, ['status' => $from], ['status' => Trip::STATUS_MERGED, 'merged_into_trip_id' => $target->id, 'comment' => $reason], $actor->id);
             }
         }
+        // Retime after the bookings moved: a "latest" anchor depends on their deadlines (Revision 15).
+        $this->scheduling->retimeKeepingAnchor($target, $anchorArrival);
+        $target->refresh();
+        $timingBefore['departure_after'] = $target->planned_departure_at?->format('Y-m-d H:i:s');
 
         // Re-checks on the merged state (§12.3 rules 2–7): capacity, deadlines, resources over the new window, the
         // target's own pairing, stop order; then the leg aggregates (§11.6).
@@ -296,6 +315,7 @@ class TripMergeService
                     'source_trip_id' => $source->id,
                     'booking_map' => (object) $bookingMaps[$source->id],
                     'added_target_stop_ids' => $added[$source->id] ?? [],
+                    'target_timing_before' => $timingBefore,
                     'reason' => $reason,
                     'merged_by' => $actor->id,
                     'merged_at' => now(),
@@ -358,8 +378,27 @@ class TripMergeService
                     $removed[] = (int) $stopId;
                 }
             }
-            if ($removed !== []) {
-                $this->scheduling->retime($target);
+            // Revision 15: put back the original section times where the original neighbour is back, then the times.
+            $restored = [];
+            foreach ($merge->target_timing_before['sections'] ?? [] as $stopId => $section) {
+                $stop = TripStop::query()->where('movement_trip_id', $target->id)->find((int) $stopId);
+                $previousId = $stop ? TripStop::query()->where('movement_trip_id', $target->id)->where('sequence', $stop->sequence - 1)->value('id') : null;
+                if ($stop && (int) $previousId === (int) $section['previous_stop_id']) {
+                    $stop->update(['running_seconds_from_previous' => $section['running_seconds_from_previous'], 'distance_m_from_previous' => $section['distance_m_from_previous']]);
+                    $restored[] = (int) $stopId;
+                }
+            }
+            if ($removed !== [] || $restored !== []) {
+                $target->refresh();
+                $othersMerged = TripMerge::query()->where('target_trip_id', $target->id)->whereNull('reverted_at')->whereKeyNot($merge->id)->exists();
+                $before = $merge->target_timing_before['departure_before'] ?? null;
+                $after = $merge->target_timing_before['departure_after'] ?? null;
+                if (! $othersMerged && $before && $after && $target->planned_departure_at?->format('Y-m-d H:i:s') === $after) {
+                    $this->scheduling->retimeFrom($target, CarbonImmutable::parse($before, 'UTC'));
+                } else {
+                    $anchorStop = $target->timetable_anchor_stop_id ? TripStop::query()->find($target->timetable_anchor_stop_id) : null;
+                    $this->scheduling->retimeKeepingAnchor($target, $anchorStop?->planned_arrival_at);
+                }
             }
 
             $source->update([

@@ -260,6 +260,11 @@ class TripSchedulingService
             }
 
             $before = $trip->only(['planned_departure_at', 'planned_arrival_at']);
+            // Revision 15: remember the anchor, so a merge and its revert keep it.
+            $trip->forceFill([
+                'timetable_anchor' => $anchor['type'],
+                'timetable_anchor_stop_id' => $anchor['type'] === Trip::ANCHOR_ARRIVE_BY ? (int) $anchor['stop_id'] : null,
+            ]);
             $this->applyTimes($trip, $stops, $dwells, $offsets, $departure);
             $this->assertStillValidIfScheduled($trip);
             MovementAudit::record('trip.timetable_set', $trip, $this->timesForAudit($before), $this->timesForAudit($trip->only(['planned_departure_at', 'planned_arrival_at'])), $actor->id);
@@ -1089,6 +1094,53 @@ class TripSchedulingService
 
         $dwells = $this->dwellSeconds($stops, []);
         $this->applyTimes($trip, $stops, $dwells, $this->arrivalOffsets($stops, $dwells), CarbonImmutable::instance($departure));
+    }
+
+    /**
+     * Recompute planned times keeping the trip's anchor (Revision 15): depart_at (or none) keeps the current departure;
+     * arrive_by keeps $anchorArrival (the anchor stop's arrival before the change) at the anchor stop, so the departure
+     * moves; latest takes the latest departure that meets every booking deadline (§9.4), else keeps the departure.
+     * Unlike setTimetable() nothing is rounded, so an arrive-by arrival is kept to the minute. Times are cleared if a
+     * section has no running time. The caller holds the trip lock.
+     *
+     * @internal shared with TripMergeService (merge and revert)
+     */
+    public function retimeKeepingAnchor(Trip $trip, ?CarbonInterface $anchorArrival): void
+    {
+        $stops = $trip->stops()->get();
+        if ($stops->count() < 2 || ! $trip->planned_departure_at || $stops->slice(1)->contains(fn (TripStop $s) => $s->running_seconds_from_previous === null)) {
+            $this->clearTimetable($trip);
+
+            return;
+        }
+
+        $dwells = $this->dwellSeconds($stops, []);
+        $offsets = $this->arrivalOffsets($stops, $dwells);
+        $departure = CarbonImmutable::instance($trip->planned_departure_at);
+        if ($trip->timetable_anchor === Trip::ANCHOR_ARRIVE_BY && $anchorArrival && isset($offsets[(int) $trip->timetable_anchor_stop_id])) {
+            $departure = CarbonImmutable::instance($anchorArrival)->setTimezone('UTC')->subSeconds($offsets[(int) $trip->timetable_anchor_stop_id]);
+        } elseif ($trip->timetable_anchor === Trip::ANCHOR_LATEST) {
+            $departure = $this->latestDepartureFor($trip, $stops, $offsets) ?? $departure;
+        }
+
+        $this->applyTimes($trip, $stops, $dwells, $offsets, $departure);
+    }
+
+    /**
+     * Restore a departure exactly (a merge revert, Revision 15). The caller holds the trip lock.
+     *
+     * @internal shared with TripMergeService (revert)
+     */
+    public function retimeFrom(Trip $trip, CarbonInterface $departure): void
+    {
+        $stops = $trip->stops()->get();
+        if ($stops->count() < 2 || $stops->slice(1)->contains(fn (TripStop $s) => $s->running_seconds_from_previous === null)) {
+            $this->clearTimetable($trip);
+
+            return;
+        }
+        $dwells = $this->dwellSeconds($stops, []);
+        $this->applyTimes($trip, $stops, $dwells, $this->arrivalOffsets($stops, $dwells), CarbonImmutable::instance($departure)->setTimezone('UTC'));
     }
 
     private function clearTimetable(Trip $trip): void
