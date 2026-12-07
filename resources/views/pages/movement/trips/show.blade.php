@@ -43,6 +43,7 @@
     </div>
 
     @include('pages.movement.trips._conflicts')
+    @include('pages.movement.trips._merges')
     @include('pages.movement.trips._publication')
 
     @if($canSchedule || $canUnschedule || $canPublish || $canUnpublish || $canCancel)

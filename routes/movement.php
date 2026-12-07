@@ -21,6 +21,7 @@ use App\Modules\Movement\Http\Controllers\Requests\MovementRequestController;
 use App\Modules\Movement\Http\Controllers\Requests\MovementRequestReviewController;
 use App\Modules\Movement\Http\Controllers\Trips\TripPlanningController;
 use App\Modules\Movement\Http\Controllers\Trips\TripPublicationController;
+use App\Modules\Movement\Http\Controllers\Trips\TripMergeController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('dashboard/movement')->name('movement.')->group(function () {
@@ -81,6 +82,10 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::post('/{trip}/publish', [TripPublicationController::class, 'publish'])->whereNumber('trip')->name('publish');
         Route::post('/{trip}/unpublish', [TripPublicationController::class, 'unpublish'])->whereNumber('trip')->name('unpublish');
         Route::post('/{trip}/cancel', [TripPublicationController::class, 'cancel'])->whereNumber('trip')->name('cancel');
+        // Merge screen 13 (Phase 8B, §12): trips.merge for the screen, preview, merge and revert.
+        Route::get('/{trip}/merge', [TripMergeController::class, 'show'])->whereNumber('trip')->name('merge');
+        Route::post('/{trip}/merge', [TripMergeController::class, 'store'])->whereNumber('trip')->name('merge.store');
+        Route::post('/{trip}/merges/{merge}/revert', [TripMergeController::class, 'revert'])->whereNumber(['trip', 'merge'])->name('merges.revert');
     });
 
     // Published trips and joining (Phase 6, screens 10–11; R8: every authenticated active user). The minimal list

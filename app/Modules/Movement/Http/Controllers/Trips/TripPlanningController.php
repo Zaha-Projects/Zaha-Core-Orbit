@@ -25,6 +25,7 @@ use App\Modules\Movement\Models\Location;
 use App\Modules\Movement\Models\MovementRequest;
 use App\Modules\Movement\Models\MovementRequestLeg;
 use App\Modules\Movement\Models\Trip;
+use App\Modules\Movement\Models\TripMerge;
 use App\Modules\Movement\Models\TripStop;
 use App\Modules\Movement\Models\Vehicle;
 use App\Modules\Movement\Services\MovementAvailabilityService;
@@ -234,6 +235,9 @@ class TripPlanningController extends Controller
             'mapsUrl' => GoogleMaps::directionsUrl($places),
             'embedUrl' => GoogleMaps::directionsEmbedUrl($places),
             'automaticClose' => $this->trips->automaticBookingClose($trip),
+            // Phase 8B: merge history (merges into this trip, and the merge that retired it, if any).
+            'mergesIn' => TripMerge::query()->where('target_trip_id', $trip->id)->with(['source', 'merger'])->orderByDesc('id')->get(),
+            'mergedInto' => TripMerge::query()->where('source_trip_id', $trip->id)->whereNull('reverted_at')->with('target')->latest('id')->first(),
         ];
     }
 

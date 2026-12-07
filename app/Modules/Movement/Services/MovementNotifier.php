@@ -203,6 +203,51 @@ class MovementNotifier
             ['from' => $from, 'to' => $leg->passenger_count, 'leg' => 'movement.requests.'.$leg->leg_type], ['leg']);
     }
 
+    // ------------------------------------------------------------------ merges (§12.3–12.4, §15.5; Phase 8B)
+
+    /**
+     * $source was merged into $target (type movement.trip.merged). Sent inside the merge transaction.
+     * - owners of the moved bookings (bookers and request owners): the new trip, its departure and vehicle type
+     *   (never the plate, D7), linked to the target's public page;
+     * - owners of the target's own bookings, only when the merge changed the target's times;
+     * - the drivers of the target and of the source (no link until screen 14, Phase 9), and the managers.
+     * The actor is never notified (sendTrip).
+     *
+     * @param Collection<int, Booking> $moved the source's bookings, now on the target
+     * @param Collection<int, Booking> $targetOwn the target's active bookings from before the merge
+     */
+    public function tripMerged(Trip $target, Trip $source, Collection $moved, Collection $targetOwn, bool $targetRetimed, ?int $sourceDriverId, User $actor, string $reason): void
+    {
+        $target->loadMissing('vehicle.vehicleType');
+        $params = ['source' => (string) $source->reference_no, 'type' => $target->vehicle?->vehicleType?->display_name ?? '—'];
+        $this->sendTrip($target, $actor, 'movement.trip.merged', 'trip_merged', $this->bookingOwners($target, $moved), $params);
+        if ($targetRetimed) {
+            $this->sendTrip($target, $actor, 'movement.trip.merged', 'trip_merged_target', $this->bookingOwners($target, $targetOwn), $params);
+        }
+        $this->sendTrip($target, $actor, 'movement.trip.merged', 'trip_merged_staff', [
+            ...$this->managers()->map(fn (User $user) => [$user, $this->tripLinkFor($user, $target)])->all(),
+            ...$this->driverEntries($target, $target->driver_id),
+            ...$this->driverEntries($target, $sourceDriverId),
+        ], $params + ['reason' => $reason]);
+    }
+
+    /**
+     * The merge of $source into $target was reverted (type movement.trip.merge_reverted, Revision 14 item 6): the owners
+     * of the bookings moved back ("being re-planned", linked to the source's public page), the drivers of the target
+     * and the source's former driver, and the managers. The actor is never notified.
+     *
+     * @param Collection<int, Booking> $movedBack bookings now back on the source
+     */
+    public function tripMergeReverted(Trip $target, Trip $source, Collection $movedBack, ?int $sourceDriverId, User $actor, string $reason): void
+    {
+        $this->sendTrip($source, $actor, 'movement.trip.merge_reverted', 'trip_merge_reverted', $this->bookingOwners($source, $movedBack), ['target' => (string) $target->reference_no]);
+        $this->sendTrip($target, $actor, 'movement.trip.merge_reverted', 'trip_merge_reverted_staff', [
+            ...$this->managers()->map(fn (User $user) => [$user, $this->tripLinkFor($user, $target)])->all(),
+            ...$this->driverEntries($target, $target->driver_id),
+            ...$this->driverEntries($target, $sourceDriverId),
+        ], ['source' => (string) $source->reference_no, 'reason' => $reason]);
+    }
+
     // ------------------------------------------------------------------ internals
 
     /** @return list<array{0: User, 1: ?string}> the bookers of $bookings, linked to the public trip page */

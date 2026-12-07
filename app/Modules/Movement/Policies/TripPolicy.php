@@ -13,7 +13,8 @@ use App\Modules\Movement\Support\MovementPermission;
  * - trips.plan: draft trips, stops, times, seats, assignment, pairing, allocation, the booking close time and the
  *   allows_join switch (Revision 10);
  * - trips.publish: schedule and unschedule, publish and unpublish (Phase 6A, Revision 10);
- * - trips.cancel: cancel.
+ * - trips.cancel: cancel;
+ * - trips.merge: the merge screen, preview, merge and revert (Phase 8B, screen 13, §12).
  * Joining is BookingPolicy / authenticated-only (§14.1). The public trip page is viewPublic() (Revision 11 item 2).
  */
 class TripPolicy
@@ -82,5 +83,11 @@ class TripPolicy
     public function cancel(User $user, Trip $trip): bool
     {
         return $this->allows($user, MovementPermission::TRIPS_CANCEL);
+    }
+
+    /** Merge other trips into this one, and revert its merges (§12.3–12.4, §14.3; Phase 8B). */
+    public function merge(User $user, Trip $trip): bool
+    {
+        return $this->allows($user, MovementPermission::TRIPS_MERGE);
     }
 }

@@ -43,7 +43,8 @@ use RuntimeException;
  * trip keeps its departure, an arrive-by trip its arrival at the anchor stop, a "latest" trip gets the latest departure
  * that meets every deadline. The merge row records the target's section times and departure, so a revert restores
  * them exactly.
- * Notifications and the UI are 8B; this service sends none.
+ * Notifications (Phase 8B, §15.5): movement.trip.merged and movement.trip.merge_reverted via MovementNotifier, sent
+ * inside the transaction, so a refused merge or revert sends nothing; a preview never sends.
  */
 class TripMergeService
 {
@@ -52,6 +53,7 @@ class TripMergeService
         private MovementAvailabilityService $availability,
         private SeatCapacityService $seats,
         private MovementRequestWorkflow $workflow,
+        private MovementNotifier $notifier,
     ) {
     }
 
@@ -221,6 +223,8 @@ class TripMergeService
 
         $warnings = $this->pairWarnings($sources, $trips);
         $durationBefore = $target->estimated_duration_s;
+        $targetOwn = $this->activeBookings([$target->id]);
+        $timesBefore = $this->timesOf($target);
         $anchorArrival = $target->timetable_anchor === Trip::ANCHOR_ARRIVE_BY && $target->timetable_anchor_stop_id
             ? $targetStops->firstWhere('id', (int) $target->timetable_anchor_stop_id)?->planned_arrival_at : null;
         $timingBefore = ['departure_before' => $target->planned_departure_at?->format('Y-m-d H:i:s'), 'sections' => []];
@@ -328,6 +332,11 @@ class TripMergeService
                 'comment' => $reason,
             ], $actor->id);
             $this->workflow->refreshFulfilmentForLegs($legs->keys());
+            $retimed = $this->timesOf($target) !== $timesBefore;
+            foreach ($sources as $source) {
+                $moved = Booking::query()->whereKey(array_keys($bookingMaps[$source->id]))->get();
+                $this->notifier->tripMerged($target->fresh(), $source->fresh(), $moved, $targetOwn, $retimed, $source->driver_id, $actor, $reason);
+            }
         }
 
         $target = $target->fresh();
@@ -401,6 +410,7 @@ class TripMergeService
                 }
             }
 
+            $sourceDriverId = $source->driver_id;
             $source->update([
                 'status' => Trip::STATUS_DRAFT, 'merged_into_trip_id' => null, 'vehicle_id' => null, 'driver_id' => null,
                 'booking_closes_at' => null, 'booking_closes_manually' => false,
@@ -418,6 +428,7 @@ class TripMergeService
             MovementAudit::record('trip.merge_reverted', $target, null, ['merge_id' => $merge->id, 'source_trip_id' => $source->id, 'removed_stop_ids' => $removed, 'moved_back_booking_ids' => $movedBack, 'comment' => $reason], $actor->id);
             MovementAudit::record('trip.merge_reverted', $source, ['status' => Trip::STATUS_MERGED], ['status' => Trip::STATUS_DRAFT, 'merge_id' => $merge->id, 'comment' => $reason], $actor->id);
             $this->workflow->refreshFulfilmentForLegs($legs->keys());
+            $this->notifier->tripMergeReverted($target->fresh(), $source->fresh(), Booking::query()->whereKey($movedBack)->get(), $sourceDriverId, $actor, $reason);
 
             return $source->fresh();
         });
@@ -631,6 +642,13 @@ class TripMergeService
         }
 
         return $warnings;
+    }
+
+    /** The target's stops and planned times, to tell whether a merge changed them (who gets trip_merged_target). */
+    private function timesOf(Trip $trip): array
+    {
+        return TripStop::query()->where('movement_trip_id', $trip->id)->orderBy('sequence')->get()
+            ->map(fn (TripStop $s) => [$s->id, $s->planned_arrival_at?->getTimestamp(), $s->planned_departure_at?->getTimestamp()])->all();
     }
 
     /** A fingerprint of everything the preview showed; merge() refuses when it differs (§12.3 rule 1). */
