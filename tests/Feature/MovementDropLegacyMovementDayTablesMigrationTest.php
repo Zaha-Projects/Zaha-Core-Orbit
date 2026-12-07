@@ -27,8 +27,12 @@ class MovementDropLegacyMovementDayTablesMigrationTest extends TestCase
         'movement_trips' => '2026_11_18_000200_create_movement_trips_table.php',
     ];
 
-    /** Later migrations referencing the new tables, newest first (Revision 15 anchor FK; Revision 14 merge history). */
-    private const PHASE_8 = ['2026_12_07_000100_add_timetable_anchor_to_movement_trips_table.php', '2026_12_06_000100_create_movement_trip_merges_table.php'];
+    /**
+     * Later migrations, newest first, rolled back before the new tables and re-applied after them: the Revision 15
+     * anchor FK and the Revision 14 merge history reference the new tables; the 5B drop of the legacy masters must be
+     * undone first because the C tables reference `drivers` and `vehicles` (Revisions 6, 8).
+     */
+    private const PHASE_8 = ['2026_12_07_000100_add_timetable_anchor_to_movement_trips_table.php', '2026_12_06_000100_create_movement_trip_merges_table.php', '2026_11_30_000100_drop_legacy_vehicle_driver_tables.php'];
 
     private ?string $originalDefault = null;
     private bool $usedMysql = false;
@@ -159,7 +163,7 @@ class MovementDropLegacyMovementDayTablesMigrationTest extends TestCase
             $this->assertStringContainsString('create_movement_trips_table', $e->getMessage());
         }
 
-        // Phase 8 migrations that reference the new tables go first (Revisions 14–15).
+        // Later migrations go first (see PHASE_8).
         foreach (self::PHASE_8 as $file) {
             (require database_path('migrations/'.$file))->down();
         }

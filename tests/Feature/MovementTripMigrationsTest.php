@@ -159,9 +159,11 @@ class MovementTripMigrationsTest extends TestCase
     public function test_rollback_newest_first_and_up_again_while_empty(): void
     {
         // Phase 8 migrations reference these tables (merge history → trips, Revision 14; the timetable anchor → stops,
-        // Revision 15), so a newest-first rollback removes them first.
+        // Revision 15), so a newest-first rollback removes them first. The 5B drop of the legacy masters comes back
+        // before the C drop, whose down() recreates C tables that reference `drivers` (Revisions 6, 8).
         $chain = self::MIGRATIONS + [
             'movement_days' => '2026_11_18_000100_drop_legacy_movement_day_tables.php',
+            'legacy_masters' => '2026_11_30_000100_drop_legacy_vehicle_driver_tables.php',
             'movement_trip_merges' => '2026_12_06_000100_create_movement_trip_merges_table.php',
             'movement_trips.timetable_anchor' => '2026_12_07_000100_add_timetable_anchor_to_movement_trips_table.php',
         ];
