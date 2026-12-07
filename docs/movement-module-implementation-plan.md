@@ -2177,7 +2177,7 @@ flowchart LR
   5. **Rollback:** code only. Revert the Phase 7 commit; no data changes.
 
 ### Phase 8 — Planner tools: consolidation, merging and Maps Platform (Revision 13: old Phases 8 + 9)
-- **Status: 8A COMPLETE in code (2026-12-06), not yet deployed; 8B not started.** Commits: Revision 14 `69e7bca`; 8A in the commit that adds this line. Light checks + concurrency only.
+- **Status: COMPLETE in code (2026-12-07), not yet deployed. 8C (Maps) DEFERRED under D10.** Commits: Revision 14 `69e7bca`, 8A `af75f9b`, 8A follow-up with Revision 15 `e0fcd0a`, 8B `c5c388a`. Light checks plus the approved concurrency runs; see the verification lines below.
 - **Built in 8A (Revision 14):**
   - `movement_trip_merges` (category 3, `down()` refuses with rows) and `TripMerge`;
   - `TripMergeService`: `candidatesFor()` (trips and request legs, ±60 min, 2 km), `preview()` (the full merge under locks, rolled back; returns stops, times, loads, conflicts, blockers, new sections needing minutes, the paired-source warning and a version), `merge()` (refused if the version changed), `revert()`, `finalTarget()`;
@@ -2209,6 +2209,32 @@ flowchart LR
 - **Acceptance, Maps:** with the flag off, nothing calls Google; with it on, a durations-filled route is persisted with `route_source='routes_api'`.
 - **Tests:** merge with stop insertion, merge rejected for capacity, revert after a new booking was added to the target, a merge-vs-booking concurrency test; Maps: HTTP fake, no real calls in CI.
 - **Migration category:** 3. `down()` refuses once any merge row exists (§7.11). **Rollback:** merging, only before the first merge; afterwards fix forward. Merges already performed stay recorded and reversible through the application (§12.4), not through migrations. Maps: disable the flag.
+- **Built in 8B:**
+  - screen 13 at `movement.trips.merge` (`TripPolicy::merge`, `movement.trips.merge`): ranked candidates, the preview (stops, times, section loads, minutes for new sections), blockers (users booked on two of the trips, named), conflicts, the paired-source warning with a required acknowledgement, a required reason, confirm (`movement.trips.merge.store`);
+  - revert with a reason at `movement.trips.merges.revert`, offered while §12.4 allows it; merge history on the planner (merges into the trip, and the merge that retired it);
+  - notifications inside the transaction: `movement.trip.merged` (moved bookers and request owners: new trip, departure and vehicle type, never the plate; the target's own bookers only when its times changed; target and source drivers without a link; managers) and `movement.trip.merge_reverted` (moved-back bookers, linked to the source's page; drivers; managers). The actor is never notified; a preview or a refused merge sends nothing;
+  - ar/en lang (743 keys each), `movement-merge.js` through `AssetVersion`.
+- **Verification state (8B, 2026-12-07):** light checks only, disposable MySQL 8.0 / PHP 8.3, logs in `/home/hp/movement-test-logs/phase8b-2026-12-07`: `php -l` (12 files), Blade compile and lint (4 views), `node --check`, lang keys (147 used, 0 missing), route names; `MovementTripMergeHttpTest` (policy, screen, preview blockers and warnings, merge and revert validation, history, CSRF) and `MovementTripMergeNotificationTest` (recipients, triggers, links, actor exclusion, no plate): 10 tests pass.
+  - **Not run:** the full suite, the baseline comparison, every other suite (including `MovementTripMergeServiceTest` after 8B added the notifier calls, `MovementTripHttpTest`, whose write-route list does not include the merge routes, and `MovementTripPolicyTest`). No browser check.
+  - **Before deploying Phase 8:** run the full CLAUDE.md verification on the Phase 8 commit (every Movement suite and the full suite against the baseline, 0 new failures); a manual browser check of screen 13 and the planner's merge history in RTL and at phone width.
+- **Moved out of Phase 8 (owner):**
+
+  | Item | Owner | Source |
+  |---|---|---|
+  | Maps part: Places Autocomplete, Routes API, `RouteEstimator`, the flag (8C) | Deferred, not dropped; returns only after D10 is approved | Revision 14 item 2 |
+  | Planning-time consolidation (§12.2) | Not built: covered by the Phase 5 create-and-allocate flow | Revision 14 item 7 |
+  | Revert guard "no stop of the target has been executed" (§12.4) | Phase 9 (execution) | Revision 13 item 5 |
+  | Trip links for drivers in merge notices (screen 14) | Phase 9 | Revision 7 item 1; Revision 13 item 5 |
+  | A merge test with manager-created bookings (`source='manager'`) | Phase 9 | Revision 13 item 5 |
+  | Following the stored anchor on other stop edits | Not planned (only merge and revert follow it) | Revision 15 item 3 |
+- **Production — Phase 8** (deploy commit `c5c388a` or later, after Phase 7 is live). Order:
+  1. Take and verify a disaster-recovery backup (§18.1).
+  2. Deploy the code, then `php artisan migrate --force`: `2026_12_06_000100_create_movement_trip_merges_table` (category 3) and `2026_12_07_000100_add_timetable_anchor_to_movement_trips_table` (category 5). No seeder: `movement.trips.merge` exists since Phase 2 (movement_manager, super_admin). Trips timed before the deploy have no anchor and count as depart-at.
+  3. Config keys `movement.merge.time_tolerance_minutes` (60) and `movement.merge.distance_km` (2) are in `config/movement.php`; no env key.
+  4. `php artisan optimize:clear`, then `config:cache`, `route:cache` and `view:cache`.
+  5. No asset build: `movement-merge.js` is served through `AssetVersion` (Revision 5a item 3).
+  6. Smoke test as a manager: a scheduled trip's planner shows "Merge trips"; screen 13 lists candidates and previews; on staging, merge and revert two test trips and check the notices. As an ordinary user, screen 13 is forbidden.
+  7. **Rollback:** code first. The anchor migration's `down()` refuses once any trip has been timed after the deploy, and the merges migration's once any merge exists: after that, fix forward. Merges already made stay reversible through the application (§12.4).
 
 ### Phase 9 — Operations and reporting (Revision 13: old Phases 10 + 11)
 - **Objective:** driver self-service, actual times, management insight and narrow integrations.
@@ -2288,9 +2314,9 @@ flowchart LR
 
 ## 22. Remaining business decisions
 
-Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–7. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03), and Phase 7 (2026-12-06). Revision 13 (2026-12-06) merged the old Phases 8–12 into Phases 8–10; the notes and the "Blocks" column below use the new numbers (old 9 → 8, 10 and 11 → 9, 12 → 10).
+Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–8. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03), and Phase 7 (2026-12-06). Revision 13 (2026-12-06) merged the old Phases 8–12 into Phases 8–10; the notes and the "Blocks" column below use the new numbers (old 9 → 8, 10 and 11 → 9, 12 → 10).
 
-**Phase 8 decisions (2026-12-06, Revision 14):** D4 merge part Approved (±60 min, 2 km). D10 "no key" for now: the Maps part (8C) is deferred. Revision 14 items 3–11 answer the Phase 8 planning questions.
+**Phase 8 decisions, final status (2026-12-07):** D4 merge part Approved (Revision 14) and implemented: ±60 min and 2 km in `config('movement.merge')`. D10 "no key" for now: the Maps part (8C) is deferred, not dropped. Revisions 14 and 15 (exact revert times; the stored timing anchor) are implemented. Phase 8 is complete in code (2026-12-07).
 
 **Phase 7 decisions, final status (2026-12-06):** D16 Approved (Revision 12) and implemented: server-rendered day, week and month grids, no calendar library. D7 applies to every public Phase 7 view. Revision 12's answers and clarifications are implemented; weeks start on Sunday, Approved by the owner (Revision 13 item 1).
 
