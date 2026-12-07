@@ -112,6 +112,7 @@ class MovementTripMigrationsTest extends TestCase
             'movement_trips.merged_into_trip_id' => 'movement_trips:SET NULL',
             'movement_trips.paired_trip_id' => 'movement_trips:SET NULL',
             'movement_trips.published_by' => 'users:SET NULL',
+            'movement_trips.timetable_anchor_stop_id' => 'movement_trip_stops:SET NULL', // Revision 15
             'movement_trips.vehicle_id' => 'movement_vehicles:RESTRICT',
         ], $rules);
     }
@@ -157,7 +158,13 @@ class MovementTripMigrationsTest extends TestCase
 
     public function test_rollback_newest_first_and_up_again_while_empty(): void
     {
-        $chain = self::MIGRATIONS + ['movement_days' => '2026_11_18_000100_drop_legacy_movement_day_tables.php'];
+        // Phase 8 migrations reference these tables (merge history → trips, Revision 14; the timetable anchor → stops,
+        // Revision 15), so a newest-first rollback removes them first.
+        $chain = self::MIGRATIONS + [
+            'movement_days' => '2026_11_18_000100_drop_legacy_movement_day_tables.php',
+            'movement_trip_merges' => '2026_12_06_000100_create_movement_trip_merges_table.php',
+            'movement_trips.timetable_anchor' => '2026_12_07_000100_add_timetable_anchor_to_movement_trips_table.php',
+        ];
         uasort($chain, fn ($a, $b) => strcmp($a, $b));
         $run = fn (string $file) => require database_path('migrations/'.$file);
 

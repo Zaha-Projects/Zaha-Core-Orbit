@@ -150,6 +150,10 @@ class MovementDropLegacyTransportRequestTablesMigrationTest extends TestCase
         $this->assertSame(0, Artisan::call('migrate:fresh', ['--force' => true]));
         $this->assertBTables(false);
 
+        // The B tables reference the legacy `drivers` master, which 5B drops (Revisions 6 and 8): recreate the empty
+        // legacy masters with that migration's down() for the comparison, and drop them again at the end.
+        $masters = require database_path('migrations/2026_11_30_000100_drop_legacy_vehicle_driver_tables.php');
+        $masters->down();
         foreach (self::ORIGINALS as $file) {
             (require database_path('migrations/'.$file))->up();
         }
@@ -165,5 +169,7 @@ class MovementDropLegacyTransportRequestTablesMigrationTest extends TestCase
         $this->assertSame($original, $recreated, 'down() must recreate the original B structure exactly.');
         $migration->up();
         $this->assertBTables(false);
+        $masters->up();
+        $this->assertFalse(Schema::hasTable('drivers'));
     }
 }

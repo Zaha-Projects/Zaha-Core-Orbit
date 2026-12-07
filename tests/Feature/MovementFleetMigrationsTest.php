@@ -32,7 +32,11 @@ class MovementFleetMigrationsTest extends TestCase
         'movement_trips' => '2026_11_18_000200_create_movement_trips_table.php',
         'movement_trip_stops' => '2026_11_18_000300_create_movement_trip_stops_table.php',
         'movement_bookings' => '2026_11_18_000400_create_movement_bookings_table.php',
+        'movement_trip_merges' => '2026_12_06_000100_create_movement_trip_merges_table.php', // Phase 8A (Revision 14)
     ];
+
+    /** Revision 15: a column migration whose FK references movement_trip_stops; rolled back before the tables. */
+    private const ANCHOR_MIGRATION = '2026_12_07_000100_add_timetable_anchor_to_movement_trips_table.php';
 
     protected function setUp(): void
     {
@@ -130,6 +134,7 @@ class MovementFleetMigrationsTest extends TestCase
         uasort($chain, fn ($a, $b) => strcmp($a, $b));
         $run = fn (string $file) => require database_path('migrations/'.$file);
 
+        $run(self::ANCHOR_MIGRATION)->down();
         foreach (array_reverse($chain, true) as $table => $file) {
             $run($file)->down();
             $this->assertFalse(Schema::hasTable($table), "{$table} should be dropped.");
@@ -139,6 +144,8 @@ class MovementFleetMigrationsTest extends TestCase
             $run($file)->up();
             $this->assertTrue(Schema::hasTable($table), "{$table} should be recreated.");
         }
+        $run(self::ANCHOR_MIGRATION)->up();
+        $this->assertTrue(Schema::hasColumn('movement_trips', 'timetable_anchor'));
     }
 
     public function test_down_refuses_while_rows_exist(): void

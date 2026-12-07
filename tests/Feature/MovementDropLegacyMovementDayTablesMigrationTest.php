@@ -27,6 +27,9 @@ class MovementDropLegacyMovementDayTablesMigrationTest extends TestCase
         'movement_trips' => '2026_11_18_000200_create_movement_trips_table.php',
     ];
 
+    /** Later migrations referencing the new tables, newest first (Revision 15 anchor FK; Revision 14 merge history). */
+    private const PHASE_8 = ['2026_12_07_000100_add_timetable_anchor_to_movement_trips_table.php', '2026_12_06_000100_create_movement_trip_merges_table.php'];
+
     private ?string $originalDefault = null;
     private bool $usedMysql = false;
 
@@ -156,6 +159,10 @@ class MovementDropLegacyMovementDayTablesMigrationTest extends TestCase
             $this->assertStringContainsString('create_movement_trips_table', $e->getMessage());
         }
 
+        // Phase 8 migrations that reference the new tables go first (Revisions 14–15).
+        foreach (self::PHASE_8 as $file) {
+            (require database_path('migrations/'.$file))->down();
+        }
         foreach (self::NEW_TABLES as $file) {
             (require database_path('migrations/'.$file))->down();
         }
@@ -175,6 +182,10 @@ class MovementDropLegacyMovementDayTablesMigrationTest extends TestCase
         foreach (array_reverse(self::NEW_TABLES) as $file) {
             (require database_path('migrations/'.$file))->up();
         }
+        foreach (array_reverse(self::PHASE_8) as $file) {
+            (require database_path('migrations/'.$file))->up();
+        }
         $this->assertTrue(Schema::hasTable('movement_bookings'));
+        $this->assertTrue(Schema::hasTable('movement_trip_merges'));
     }
 }
