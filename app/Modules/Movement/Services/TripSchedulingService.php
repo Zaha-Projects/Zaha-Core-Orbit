@@ -842,7 +842,7 @@ class TripSchedulingService
         }
     }
 
-    /** Leg aggregate (§11.6): confirmed request bookings of the leg on trips that count as allocated. */
+    /** Leg aggregate (§11.6): confirmed and no-show (Revision 17) request bookings of the leg on trips that count as allocated. */
     private function assertLegHasRoom(MovementRequestLeg $leg, int $pax): void
     {
         if ($pax < 1) {
@@ -851,7 +851,7 @@ class TripSchedulingService
 
         $allocated = (int) Booking::query()
             ->where('request_leg_id', $leg->id)
-            ->where('status', Booking::STATUS_CONFIRMED)
+            ->whereIn('status', Booking::COUNTING_STATUSES)
             ->whereHas('trip', fn ($q) => $q->whereIn('status', Trip::ALLOCATED_STATUSES))
             ->sum('passenger_count');
 

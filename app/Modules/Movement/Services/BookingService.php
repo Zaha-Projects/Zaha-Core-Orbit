@@ -109,8 +109,10 @@ class BookingService
      * - on behalf of a user: $data['booked_by_user_id'], an active user, becomes the booker;
      * - a walk-in: $data['walk_in'] true, the manager is the booker and $data['notes'] (the contact note) is required.
      * Also pickup_stop_id, dropoff_stop_id, passenger_count, optional notes and contact_phone. The contact note is shown
-     * to managers only. Allowed on draft, scheduled or published trips with seats set, under the trip lock with the
-     * section seat check (§11.4); joining switches and the booking close time do not apply. The caller authorizes
+     * to managers only. Allowed on draft, scheduled or published trips with seats set, and on an in-progress trip from a
+     * stop the trip has not yet departed or passed (Revision 17 item 4), under the trip lock with the section seat
+     * check (§11.4); execution writes stop times under the same lock. Joining switches and the booking close time do
+     * not apply. The caller authorizes
      * (BookingPolicy::createForOthers). decided_by/decided_at record the manager who created it.
      */
     public function createForOthers(Trip $trip, User $manager, array $data, ?string $clientToken = null): Booking
@@ -139,10 +141,14 @@ class BookingService
                 if ($clientToken && ($existing = $this->byManagerToken($manager, $clientToken))) {
                     return $existing;
                 }
-                if (! in_array($trip->status, Trip::ALLOCATABLE_STATUSES, true) || $trip->seat_capacity === null) {
+                $running = $trip->status === Trip::STATUS_IN_PROGRESS;
+                if ((! $running && ! in_array($trip->status, Trip::ALLOCATABLE_STATUSES, true)) || $trip->seat_capacity === null) {
                     throw new IllegalMovementTransition(__('movement.bookings.errors.not_manager_bookable'));
                 }
                 [$pickup, $dropoff] = $this->assertSpan($trip, (int) ($data['pickup_stop_id'] ?? 0), (int) ($data['dropoff_stop_id'] ?? 0));
+                if ($running && $this->passed($trip, $pickup)) {
+                    throw new IllegalMovementTransition(__('movement.bookings.errors.pickup_departed'));
+                }
                 $this->assertSeats($trip, $pickup, $dropoff, $pax);
 
                 $booking = Booking::create([
@@ -237,7 +243,10 @@ class BookingService
             if (! in_array($booking->status, Booking::ACTIVE_STATUSES, true)) {
                 throw new IllegalMovementTransition(__('movement.trips.errors.booking_not_active'));
             }
-            if (! in_array($trip->status, Trip::NON_TERMINAL_STATUSES, true)) {
+            // Revision 17: a manager may still cancel a manager-created booking on a running trip before its pickup.
+            $runningManagerBooking = $asManager && $booking->source === Booking::SOURCE_MANAGER && $trip->status === Trip::STATUS_IN_PROGRESS
+                && ! $this->passed($trip, TripStop::query()->findOrFail($booking->pickup_stop_id));
+            if (! in_array($trip->status, Trip::NON_TERMINAL_STATUSES, true) && ! $runningManagerBooking) {
                 throw new IllegalMovementTransition(__('movement.bookings.errors.trip_ended'));
             }
             if (! $asManager && ($trip->booking_closes_at === null || now()->gte($trip->booking_closes_at))) {
@@ -278,7 +287,7 @@ class BookingService
 
             $allocated = (int) Booking::query()
                 ->where('request_leg_id', $leg->id)
-                ->where('status', Booking::STATUS_CONFIRMED)
+                ->whereIn('status', Booking::COUNTING_STATUSES)
                 ->whereHas('trip', fn ($q) => $q->whereIn('status', Trip::ALLOCATED_STATUSES))
                 ->sum('passenger_count');
             if ($passengers < $allocated) {
@@ -423,6 +432,16 @@ class BookingService
         if ($available < $pax) {
             throw new IllegalMovementTransition(__('movement.trips.errors.no_seats', ['available' => max(0, $available)]));
         }
+    }
+
+    /** The trip has departed the stop, or recorded a time at a later stop (a skipped stop counts as passed). */
+    private function passed(Trip $trip, TripStop $stop): bool
+    {
+        return TripStop::query()->where('movement_trip_id', $trip->id)
+            ->where(fn ($q) => $q->where(fn ($at) => $at->where('id', $stop->id)->whereNotNull('actual_departure_at'))
+                ->orWhere(fn ($later) => $later->where('sequence', '>', $stop->sequence)
+                    ->where(fn ($t) => $t->whereNotNull('actual_arrival_at')->orWhereNotNull('actual_departure_at'))))
+            ->exists();
     }
 
     private function byManagerToken(User $manager, string $token): ?Booking

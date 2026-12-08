@@ -103,12 +103,13 @@ class MovementTripExecutionConcurrencyTest extends TestCase
         return json_encode(array_map(fn ($r) => $r['ok'] ? 'ok' : $r['error'], $results), JSON_UNESCAPED_UNICODE);
     }
 
-    public function test_starting_a_trip_racing_walk_in_bookings_never_oversells_and_no_booking_lands_after_the_start(): void
+    public function test_starting_a_trip_racing_walk_in_bookings_never_oversells_and_only_later_stops_book_after_the_start(): void
     {
         $trip = $this->published('08:00', 12);
         $jobs = [];
         for ($i = 0; $i < 8; $i++) {
-            $jobs[] = ['op' => 'manager_book', 'trip' => $trip->id, 'user' => $this->manager->id, 'pax' => 2];
+            // Half from A (the start departs it), half from B (not yet departed: may land after the start, Revision 17 item 4).
+            $jobs[] = ['op' => 'manager_book', 'trip' => $trip->id, 'user' => $this->manager->id, 'pax' => 2, 'from' => $i % 2 === 0 ? 1 : 2];
         }
         $jobs[] = ['op' => 'start', 'trip' => $trip->id, 'user' => $this->manager->id];
 
@@ -119,19 +120,27 @@ class MovementTripExecutionConcurrencyTest extends TestCase
         $this->assertTrue($start['ok'], json_encode($start));
         $trip = $trip->fresh();
         $this->assertSame(Trip::STATUS_IN_PROGRESS, $trip->status);
-        $landed = collect($results)->where('ok', true)->pluck('id');
-        foreach (collect($results)->where('ok', false) as $refused) {
-            $this->assertContains($refused['error'], [__('movement.bookings.errors.not_manager_bookable'), __('movement.trips.errors.no_seats', ['available' => 0])], $this->outcomes($results));
-        }
-        $this->assertLessThanOrEqual(6, $landed->count(), '12 seats, 2 per walk-in');
-        $this->assertLessThanOrEqual(12, max($this->loads($trip)));
-        $this->assertSame($landed->count() * 2, max($this->loads($trip) + [0]));
-        // Every booking that landed was committed before the trip started (the audit ids follow the commit order of the lock holders).
+        $full = __('movement.trips.errors.no_seats', ['available' => 0]);
         $startedAudit = AuditLog::query()->where('action', 'trip.started')->where('entity_id', $trip->id)->sole()->id;
-        foreach ($landed as $id) {
-            $this->assertLessThan($startedAudit, AuditLog::query()->where('action', 'booking.created_by_manager')->where('entity_id', $id)->sole()->id);
+        $after = 0;
+        foreach ($results as $i => $r) {
+            $fromA = $i % 2 === 0;
+            if (! $r['ok']) {
+                $this->assertContains($r['error'], $fromA ? [__('movement.bookings.errors.pickup_departed'), $full] : [$full], $this->outcomes($results));
+                continue;
+            }
+            $auditId = AuditLog::query()->where('action', 'booking.created_by_manager')->where('entity_id', $r['id'])->sole()->id;
+            if ($fromA) {
+                $this->assertLessThan($startedAudit, $auditId, 'a walk-in at the departed stop A never lands after the start');
+            } elseif ($auditId > $startedAudit) {
+                $after++;
+            }
         }
-        fwrite(STDERR, sprintf("\n[execution race, walk-ins] %d/8 walk-ins landed before the start, %.2fs\n", $landed->count(), microtime(true) - $t0));
+        $loads = $this->loads($trip);
+        $this->assertLessThanOrEqual(12, max($loads), 'never oversold');
+        $this->assertSame(collect($results)->where('ok', true)->count() * 2, $loads[2], 'every landed walk-in rides section B → C');
+        fwrite(STDERR, sprintf("\n[execution race, walk-ins] landed: %d from A, %d from B (%d after the start), %.2fs\n",
+            collect($results)->filter(fn ($r, $i) => $r['ok'] && $i % 2 === 0)->count(), collect($results)->filter(fn ($r, $i) => $r['ok'] && $i % 2 === 1)->count(), $after, microtime(true) - $t0));
     }
 
     public function test_starting_a_trip_racing_planner_edits_leaves_every_edit_either_before_the_start_or_refused(): void
@@ -194,13 +203,13 @@ class MovementTripExecutionConcurrencyTest extends TestCase
         $this->assertSame([1 => 12, 2 => 12], $this->loads($trip), 'no-show seats stay counted (D21)');
 
         // Stored fulfilment equals a fresh derivation: no update was lost between the completion and the no-shows.
-        $expected = [MovementRequest::FULFILMENT_UNALLOCATED, MovementRequest::FULFILMENT_UNALLOCATED, MovementRequest::FULFILMENT_UNALLOCATED, MovementRequest::FULFILMENT_COMPLETED];
+        // A no-show counts as served (Revision 17 item 3): every request completes, none is flagged as dropped.
         foreach ($legs as $i => $leg) {
             $request = MovementRequest::query()->findOrFail($leg->movement_request_id);
             $stored = $request->fulfilment_status;
             app(MovementRequestWorkflow::class)->refreshFulfilment($request);
             $this->assertSame($stored, $request->fresh()->fulfilment_status, "request {$i}");
-            $this->assertSame($expected[$i], $stored, "request {$i}: a no-show request booking no longer counts as allocated (§8.5, §11.6)");
+            $this->assertSame([MovementRequest::FULFILMENT_COMPLETED, null], [$stored, $request->fulfilment_dropped_at], "request {$i}");
         }
         fwrite(STDERR, sprintf("\n[execution race, completion vs no-shows] %.2fs\n", microtime(true) - $t0));
     }
@@ -223,7 +232,7 @@ class MovementTripExecutionConcurrencyTest extends TestCase
         foreach ([$book, $edit] as $waiter) {
             $this->assertGreaterThanOrEqual($start['committed_at'], $waiter['finished_at'], 'it finished only after the start committed');
         }
-        $this->assertSame(__('movement.bookings.errors.not_manager_bookable'), $book['error'] ?? null);
+        $this->assertSame(__('movement.bookings.errors.pickup_departed'), $book['error'] ?? null, 'the start departed stop A (Revision 17 item 4)');
         $this->assertSame(__('movement.trips.errors.not_editable'), $edit['error'] ?? null);
         $this->assertSame([Trip::STATUS_IN_PROGRESS, 12, 0], [$trip->fresh()->status, (int) $trip->fresh()->seat_capacity, Booking::query()->where('movement_trip_id', $trip->id)->count()]);
         fwrite(STDERR, sprintf("\n[execution forced order] booking waited %.2fs, edit waited %.2fs behind the start\n", $book['finished_at'] - $book['started_at'], $edit['finished_at'] - $edit['started_at']));

@@ -254,7 +254,7 @@ class MovementRequestWorkflow
     }
 
     /**
-     * Per leg: A = confirmed request bookings on trips that count as allocated, S = the same on trips that count as
+     * Per leg: A = confirmed or no-show request bookings on trips that count as allocated, S = the same on trips that count as
      * scheduled. Request level: A_tot, S_tot, R_tot (§8.5 table, evaluated in order).
      */
     private function deriveFulfilment(MovementRequest $request): string
@@ -265,7 +265,7 @@ class MovementRequestWorkflow
         $rows = Booking::query()
             ->join('movement_trips', 'movement_trips.id', '=', 'movement_bookings.movement_trip_id')
             ->whereIn('movement_bookings.request_leg_id', $legs->pluck('id'))
-            ->where('movement_bookings.status', Booking::STATUS_CONFIRMED)
+            ->whereIn('movement_bookings.status', Booking::COUNTING_STATUSES) // a no-show counts as served (Revision 17 item 3)
             ->whereIn('movement_trips.status', Trip::ALLOCATED_STATUSES)
             ->get(['movement_bookings.passenger_count', 'movement_trips.status as trip_status']);
 

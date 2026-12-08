@@ -36,6 +36,7 @@ class MovementPermissionSeeder extends Seeder
         P::LOCATIONS_MANAGE => ['إدارة مواقع الحركة', 'Manage movement locations'],
         P::REPORTS_VIEW => ['عرض تقارير الحركة', 'View movement reports'],
         P::DRIVER_WORKSPACE => ['مساحة عمل السائق', 'Driver workspace'],
+        P::SETTINGS_MANAGE => ['إدارة إعدادات الحركة', 'Manage movement settings'],
     ];
 
     public function run(): void
@@ -67,7 +68,7 @@ class MovementPermissionSeeder extends Seeder
     }
 
     /**
-     * Default grants, exactly plan §14.2 (Revision 3).
+     * Default grants, exactly plan §14.2 (Revision 3; movement.settings.manage: Revision 17).
      *
      * @return array<string, array<int, string>>
      */

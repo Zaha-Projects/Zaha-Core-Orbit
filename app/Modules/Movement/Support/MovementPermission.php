@@ -23,6 +23,8 @@ final class MovementPermission
     public const LOCATIONS_MANAGE = 'movement.locations.manage';
     public const REPORTS_VIEW = 'movement.reports.view';
     public const DRIVER_WORKSPACE = 'movement.driver.workspace';
+    /** Movement runtime settings, e.g. driver self-service (Revision 17 item 1). */
+    public const SETTINGS_MANAGE = 'movement.settings.manage';
 
     /**
      * @return array<int, string> every movement permission, in §14.1 order
@@ -45,6 +47,7 @@ final class MovementPermission
             self::LOCATIONS_MANAGE,
             self::REPORTS_VIEW,
             self::DRIVER_WORKSPACE,
+            self::SETTINGS_MANAGE,
         ];
     }
 

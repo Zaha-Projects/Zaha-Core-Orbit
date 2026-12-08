@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
  *
  * Driver self-service (D13): one switch for the whole driver workspace (viewing own trips, acknowledging, recording
  * departures, arrivals and no-shows). Off by default: a missing row means off. Changing it needs
- * movement.trips.execute (TripPolicy::manageDriverSelfService) and is audited.
+ * movement.settings.manage (TripPolicy::manageDriverSelfService, Revision 17) and is audited.
  */
 final class MovementSettings
 {

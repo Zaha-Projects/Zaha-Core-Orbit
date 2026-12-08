@@ -161,9 +161,14 @@ class MovementTripExecutionTest extends TestCase
         $this->assertFalse(MovementSettings::driverSelfService());
         $this->assertNull(Setting::query()->where('key', MovementSettings::DRIVER_SELF_SERVICE)->first());
 
-        foreach ([$this->officer, $this->driverUser, User::factory()->create(['status' => 'active'])] as $user) {
+        // movement.settings.manage only (Revision 17 item 1): movement.trips.execute alone is not enough.
+        $executor = User::factory()->create(['status' => 'active']);
+        $executor->givePermissionTo(\App\Modules\Movement\Support\MovementPermission::TRIPS_EXECUTE);
+        $this->assertTrue($executor->fresh()->can('manageExecution', Trip::class));
+        foreach ([$this->officer, $this->driverUser, User::factory()->create(['status' => 'active']), $executor->fresh()] as $user) {
             $this->denied(fn () => MovementSettings::setDriverSelfService(true, $user));
         }
+        $this->assertTrue($this->manager->can('manageDriverSelfService', Trip::class));
         $inactive = $this->roleUser('movement_manager');
         $inactive->update(['status' => 'inactive']);
         $this->denied(fn () => MovementSettings::setDriverSelfService(true, $inactive->fresh()));
@@ -426,12 +431,20 @@ class MovementTripExecutionTest extends TestCase
         $again = app(BookingService::class)->createForOthers($trip, $this->manager, ['booked_by_user_id' => $booker->id, 'passenger_count' => 2, 'pickup_stop_id' => $this->stopAt($trip, 2)->id, 'dropoff_stop_id' => $this->stopAt($trip, 3)->id], $token);
         $this->assertSame($first->id, $again->id);
 
-        // Not on a trip without seats, nor once it has started.
+        // Not on a trip without seats. After the start (Revision 17 item 4): only from a stop not yet departed or passed.
         $draft = $this->tripWithStops(['X', 'Y']);
         $this->refused(fn () => $this->managerBooking($draft, ['booked_by_user_id' => $booker->id, 'passenger_count' => 1, 'pickup_stop_id' => $this->stopAt($draft, 1)->id, 'dropoff_stop_id' => $this->stopAt($draft, 2)->id]), __('movement.bookings.errors.not_manager_bookable'));
         $this->freeze('2030-01-15 08:01');
         $this->exec()->recordDeparture($trip, $this->stopAt($trip, 1), $this->manager);
-        $this->refused(fn () => $this->managerBooking($trip, ['walk_in' => true, 'passenger_count' => 1, 'notes' => 'Late walk-in']), __('movement.bookings.errors.not_manager_bookable'));
+        $this->refused(fn () => $this->managerBooking($trip, ['walk_in' => true, 'passenger_count' => 1, 'notes' => 'Late walk-in']), __('movement.bookings.errors.pickup_departed'));
+        $atB = $this->managerBooking($trip, ['walk_in' => true, 'passenger_count' => 4, 'notes' => 'Walk-in at B', 'pickup_stop_id' => $this->stopAt($trip, 2)->id]);
+        $this->assertSame(Booking::STATUS_CONFIRMED, $atB->status);
+        $this->refused(fn () => $this->managerBooking($trip, ['walk_in' => true, 'passenger_count' => 1, 'notes' => 'Too many', 'pickup_stop_id' => $this->stopAt($trip, 2)->id]), __('movement.trips.errors.no_seats', ['available' => 0]));
+        $this->exec()->recordArrival($trip, $this->stopAt($trip, 2), $this->manager); // arrived, not yet departed: still open
+        $this->assertSame(Booking::STATUS_CANCELLED, app(BookingService::class)->cancel($atB, $this->manager, true, 'Left')->status, 'managers cancel a walk-in on a running trip');
+        $this->managerBooking($trip, ['walk_in' => true, 'passenger_count' => 1, 'notes' => 'At B, arrived', 'pickup_stop_id' => $this->stopAt($trip, 2)->id]);
+        $this->exec()->recordArrival($trip, $this->stopAt($trip, 3), $this->manager); // B skipped on departure; C reached
+        $this->refused(fn () => $this->managerBooking($trip, ['walk_in' => true, 'passenger_count' => 1, 'notes' => 'Too late']), __('movement.bookings.errors.not_manager_bookable'));
     }
 
     public function test_the_contact_note_is_shown_to_managers_only_and_booker_names_to_the_driver_only_with_self_service(): void

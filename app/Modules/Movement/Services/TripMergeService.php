@@ -605,7 +605,7 @@ class TripMergeService
     /** §11.6: confirmed request bookings of the leg on allocated trips stay within its passenger count. */
     private function legFits(MovementRequestLeg $leg): bool
     {
-        $allocated = (int) Booking::query()->where('request_leg_id', $leg->id)->where('status', Booking::STATUS_CONFIRMED)
+        $allocated = (int) Booking::query()->where('request_leg_id', $leg->id)->whereIn('status', Booking::COUNTING_STATUSES)
             ->whereHas('trip', fn ($q) => $q->whereIn('status', Trip::ALLOCATED_STATUSES))->sum('passenger_count');
 
         return $allocated <= $leg->passenger_count;
@@ -718,7 +718,7 @@ class TripMergeService
 
         $rows = [];
         foreach ($legs as $leg) {
-            $remaining = $leg->passenger_count - (int) Booking::query()->where('request_leg_id', $leg->id)->where('status', Booking::STATUS_CONFIRMED)
+            $remaining = $leg->passenger_count - (int) Booking::query()->where('request_leg_id', $leg->id)->whereIn('status', Booking::COUNTING_STATUSES)
                 ->whereHas('trip', fn ($q) => $q->whereIn('status', Trip::ALLOCATED_STATUSES))->sum('passenger_count');
             if ($remaining < 1) {
                 continue;

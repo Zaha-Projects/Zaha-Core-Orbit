@@ -683,7 +683,8 @@ return [
             'walk_in_note_required' => 'A contact note is required for a walk-in booking.',
             'booker_inactive' => 'Choose an active user as the booker.',
             'pax_min' => 'Enter at least 1 passenger.',
-            'not_manager_bookable' => 'Bookings can be added only to a draft, scheduled or published trip with its seats set.',
+            'not_manager_bookable' => 'Bookings can be added only to a draft, scheduled, published or in-progress trip with its seats set.',
+            'pickup_departed' => 'The trip has already left this pickup stop. Choose a stop it has not reached yet.',
         ],
     ],
     'execution' => [

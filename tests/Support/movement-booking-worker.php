@@ -11,7 +11,7 @@
  *    "start_at": <unix float>, "mode": "auto_confirm|manager_approval", ...op args}
  * Execution (9A): "start" records the departure from the first stop and "complete" the arrival at the last stop, now, as
  * "user"; "start_hold" starts inside an outer transaction like "allocate_hold". "manager_book" adds a walk-in of "pax"
- * from stop 1 to the last stop; "seats" and "assign_driver" are planner edits; "no_show" marks "booking".
+ * from stop "from" (sequence, default 1) to the last stop; "seats" and "assign_driver" are planner edits; "no_show" marks "booking".
  * "merge" previews and merges "sources" into "trip" as a manager would; when a join lands between its preview and its
  * merge (the "trip changed" refusal) it previews again, up to 10 times. "merge_hold" previews, then merges inside an
  * outer transaction like "allocate_hold": it creates "signal" while its locks are held, holds them "hold_ms", commits.
@@ -144,7 +144,7 @@ try {
 
             return app(BookingService::class)->createForOthers($trip, User::query()->findOrFail($args['user']), [
                 'walk_in' => true, 'notes' => 'Race walk-in', 'passenger_count' => (int) $args['pax'],
-                'pickup_stop_id' => $stops->first()->id, 'dropoff_stop_id' => $stops->last()->id,
+                'pickup_stop_id' => $stops->firstWhere('sequence', (int) ($args['from'] ?? 1))->id, 'dropoff_stop_id' => $stops->last()->id,
             ]);
         })(),
         'seats' => app(TripSchedulingService::class)->setSeatCapacity(Trip::query()->findOrFail($args['trip']), User::query()->findOrFail($args['user']), (int) $args['seats']),

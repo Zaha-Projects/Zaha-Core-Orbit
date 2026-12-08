@@ -17,7 +17,8 @@ use App\Modules\Movement\Support\MovementSettings;
  * - trips.publish: schedule and unschedule, publish and unpublish (Phase 6A, Revision 10);
  * - trips.cancel: cancel;
  * - trips.merge: the merge screen, preview, merge and revert (Phase 8B, screen 13, §12);
- * - trips.execute: record and correct execution on any trip, and switch driver self-service (Phase 9A, Revision 16);
+ * - trips.execute: record and correct execution on any trip (Phase 9A, Revision 16);
+ * - settings.manage: switch driver self-service (Revision 17);
  * - the trip's own driver: acknowledge and record execution, only while driver self-service is on (D13, drives()).
  * Joining is BookingPolicy / authenticated-only (§14.1). The public trip page is viewPublic() (Revision 11 item 2).
  */
@@ -114,10 +115,10 @@ class TripPolicy
         return $this->drives($user, $trip);
     }
 
-    /** Switch driver self-service on or off (D13, Revision 16 item 1). */
+    /** Switch driver self-service on or off (D13; movement.settings.manage, Revision 17 item 1). */
     public function manageDriverSelfService(User $user): bool
     {
-        return $this->allows($user, MovementPermission::TRIPS_EXECUTE);
+        return $this->allows($user, MovementPermission::SETTINGS_MANAGE);
     }
 
     /**

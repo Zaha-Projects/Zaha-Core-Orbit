@@ -331,6 +331,13 @@
 >     - **Acknowledgement:** the trip's own driver (self-service on), while the trip is `scheduled` or `published`. Assigning a different driver clears it.
 >     - **Manager-created bookings** (`movement.bookings.manage`, `BookingPolicy::createForOthers`): on `draft`, `scheduled` or `published` trips with seats set, under the trip lock with the section seat check (§11.4); they ignore joining switches and the booking close time, are always `confirmed`, and move with merges like every booking. Managers can cancel them with a reason (`BookingService::cancel`).
 >     - **Merge revert guard** (§12.4): refused once any stop of the target has a recorded time, in addition to the status check.
+>
+> **Revision 17 (2026-12-08), owner-approved, recorded after 9A and before 9B** (answers to the 9A questions):
+> 1. **New permission `movement.settings.manage`** (§14.1) for Movement runtime settings; it guards the driver self-service switch instead of `movement.trips.execute` (supersedes that part of Revision 16 item 1). Seeded additively and idempotently by `MovementPermissionSeeder`; granted to `movement_manager`. `super_admin` also holds it, through the §14.2 rule that it gets every `movement.*` permission explicitly (plus `Gate::before`). No other role gets it.
+> 2. **Deferred reports confirmed:** three (requests by status, maintenance/unavailability, merged trips); §23 is unchanged.
+> 3. **A no-show on a request booking counts as served** (supersedes that part of Revision 16 item 13): *A* and *S* in §8.5 and the §11.6 leg aggregate count `confirmed` **and `no_show`** bookings. A no-show therefore never lowers fulfilment and sends no "fulfilment dropped" notice. Reports show no-shows separately (9C).
+> 4. **Walk-ins after the start** (supersedes that part of Revision 16 item 13): manager-created bookings are also allowed on an `in_progress` trip, only from a stop the trip has not yet departed or passed (a stop is passed once a later stop has a recorded time), with the per-section seat check under the trip lock. Consequence, for the same case: a manager may cancel such a booking, with a reason, while the trip is in progress and its pickup stop has not been departed or passed; after that, a no-show is the tool.
+> 5. **Revision 16 item 13 choices approved** (drivers record the current time; skipped times are not back-filled; no undo of a start or completion; a driver change clears the acknowledgement; managers cancel manager bookings with a reason). Because a start and a completion cannot be undone, **the UI asks for confirmation before starting or completing a trip** (9B).
 
 ## Labels
 
@@ -891,7 +898,7 @@ It is `not_applicable` until the request is `approved`. It becomes `cancelled` w
 
 | Quantity | Definition |
 |---|---|
-| **A** (allocated) | Σ `passenger_count` of bookings with `request_leg_id = L`, booking status **`confirmed`**, on trips with status ∈ {`draft`, `scheduled`, `published`, `in_progress`, `completed`} |
+| **A** (allocated) | Σ `passenger_count` of bookings with `request_leg_id = L`, booking status **`confirmed` or `no_show`** (a no-show counts as served, Revision 17), on trips with status ∈ {`draft`, `scheduled`, `published`, `in_progress`, `completed`} |
 | **S** (scheduled) | The same sum restricted to trips with status ∈ {`scheduled`, `published`, `in_progress`, `completed`}. Entering `scheduled` already requires a validated vehicle, driver and timetable (§13.5), so *S* only counts passengers on resourced, validated trips |
 
 Bookings on `cancelled` or `merged` trips are never counted. Merged bookings are counted on their new trip.
@@ -1174,7 +1181,7 @@ DB::transaction(function () use ($tripId, $input) {
    - The request is `approved`.
    - The trip status ∈ {`draft`, `scheduled`, `published`}.
    - The stops belong to the trip, in order, with the pickup and drop-off flags set.
-   - **Leg aggregate:** `allocated = Σ passenger_count` of bookings with `request_leg_id = leg`, status **`confirmed`**, on trips with status ∈ {`draft`, `scheduled`, `published`, `in_progress`, `completed`} (the same set as *A* in §8.5). It must satisfy `allocated + pax ≤ leg.passenger_count`. `pending`, `rejected`, `cancelled` and `no_show` bookings, and bookings on `cancelled`/`merged` trips, are **excluded** from this aggregate. Request bookings are created directly as `confirmed`, because the request was already approved.
+   - **Leg aggregate:** `allocated = Σ passenger_count` of bookings with `request_leg_id = leg`, status **`confirmed` or `no_show`** (Revision 17), on trips with status ∈ {`draft`, `scheduled`, `published`, `in_progress`, `completed`} (the same set as *A* in §8.5). It must satisfy `allocated + pax ≤ leg.passenger_count`. `pending`, `rejected` and `cancelled` bookings, and bookings on `cancelled`/`merged` trips, are **excluded** from this aggregate. Request bookings are created directly as `confirmed`, because the request was already approved.
    - **Section capacity:** `SeatCapacityService` (§11.2) on the trip's counting bookings + the new span, for every section.
 4. Insert the booking (`source='request'`, `status='confirmed'`).
 5. Call `MovementRequestWorkflow::refreshFulfilment()`.
@@ -1411,6 +1418,7 @@ Two trips linked by `paired_trip_id` (set symmetrically on both) are an *outboun
 | `movement.locations.manage` | Saved places |
 | `movement.reports.view` | Movement reports |
 | `movement.driver.workspace` | Driver workspace (only for users linked to a driver record) |
+| `movement.settings.manage` | Movement runtime settings: the driver self-service switch (Revision 17) |
 
 **Authenticated-only abilities (no permission, CONFIRMED R8):**
 
@@ -1477,7 +1485,7 @@ Legend: ✅ allowed · own = own records only · — not allowed
 | Acknowledge assignment | — | — | — | — | own trips (self-service on, D13) | — |
 | Record departure / arrival, no-shows | ✅ | — | — | — | own trips (self-service on, D13) | ✅ |
 | Correct a recorded time or no-show (reason) | ✅ | — | — | — | — | ✅ |
-| Switch driver self-service on or off (`movement.trips.execute`, audited) | ✅ | — | — | — | — | ✅ |
+| Switch driver self-service on or off (`movement.settings.manage`, audited; Revision 17) | ✅ | — | — | — | — | ✅ |
 | Movement reports | ✅ | — | — | — | — | ✅ |
 
 There is **no branch isolation** anywhere in this matrix (CONFIRMED R5). "Own" is ownership by user, not by branch.
@@ -2351,7 +2359,7 @@ flowchart LR
 
 Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–8. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03), and Phase 7 (2026-12-06). Revision 13 (2026-12-06) merged the old Phases 8–12 into Phases 8–10; the notes and the "Blocks" column below use the new numbers (old 9 → 8, 10 and 11 → 9, 12 → 10).
 
-**Phase 9 decisions (2026-12-08, Revision 16):** D9 (Phase 9 part), D13 (runtime setting, off by default), D15 (in-app only) and D21 (keep counted) Approved. D17 open: the Events link is deferred out of Phase 9. 9A may start.
+**Phase 9 decisions (2026-12-08, Revisions 16–17):** D9 (Phase 9 part), D13 (runtime setting, off by default), D15 (in-app only) and D21 (keep counted) Approved; Revision 17 moves the switch to `movement.settings.manage`, counts a no-show as served for fulfilment, and allows walk-ins on a running trip from a stop not yet departed. D17 open: the Events link is deferred out of Phase 9. 9A may start.
 
 **Phase 8 decisions, final status (2026-12-07):** D4 merge part Approved (Revision 14) and implemented: ±60 min and 2 km in `config('movement.merge')`. D10 "no key" for now: the Maps part (8C) is deferred, not dropped. Revisions 14 and 15 (exact revert times; the stored timing anchor) are implemented. Phase 8 is complete in code (2026-12-07).
 
@@ -2386,7 +2394,7 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D10 | Approve Google Maps Platform billing and key ownership? | Start keyless (Phase 5); decide Phase 8's Maps part after 1–2 months. Clarified (Revision 6): Phase 5 uses no key, so D10 concerns the Phase 8 Maps part only. If the answer is "no key", the Maps part is deferred and Phase 8 ships without it (Revision 13) | **"No key" for now** (2026-12-06, Revision 14): 8C deferred, not dropped; manual entry stays. Reopened only by a new approval | Phase 8, Maps part only (8C) |
 | D11 | **Application-wide** soft deletes for `users` and `branches` (Audit T-01/T-02)? | Recommended as a separate, cross-cutting application change outside the Movement module | Open | **No Movement phase** (independent of D19) |
 | D12 | Can branch managers see requests originating from their branch (read-only)? Should the movement manager also be a requester? Who gets `movement.reports.view` (reports_viewer, executive_manager)? | **Decision:** `supervisor` sees own requests only at launch. `movement_manager` does **not** get `movement.requests.create`. `movement.reports.view` goes to `movement_manager`, `super_admin` and `executive_manager` (role key VERIFIED); `reports_viewer` gets none | **Approved**: project owner, 2026-11-10 | Phase 2 |
-| D13 | May drivers record departure/arrival (and no-shows) themselves? | **Decision:** a runtime setting, driver self-service, **off by default**, switched by users with `movement.trips.execute` (audited) and stored in `settings` (`movement_driver_self_service`). On: linked drivers act on their own trips only. Off: managers record everything, driver routes refuse. Managers correct anything with a reason in both modes | **Approved**: project owner, 2026-12-08 (Revision 16 item 1) | Phase 9 |
+| D13 | May drivers record departure/arrival (and no-shows) themselves? | **Decision:** a runtime setting, driver self-service, **off by default**, switched by users with `movement.settings.manage` (audited; Revision 17) and stored in `settings` (`movement_driver_self_service`). On: linked drivers act on their own trips only. Off: managers record everything, driver routes refuse. Managers correct anything with a reason in both modes | **Approved**: project owner, 2026-12-08 (Revision 16 item 1) | Phase 9 |
 | D14 | Module route file `routes/movement.php` vs a block in `web.php` | **Decision:** a separate `routes/movement.php`, required from `routes/web.php` inside the existing auth group. Created in Phase 3 with the first module route (Revision 3) | **Approved**: project owner, 2026-11-10 | Phase 3 |
 | D15 | Email/SMS notifications? | **Decision:** in-app only | **Approved**: project owner, 2026-12-08 (Revision 16 item 11) | Phase 9 |
 | D16 | Interactive calendar library (drag & drop)? | **Decision:** no library; server-rendered day, week and month grids | **Approved**: project owner, 2026-12-06 (Revision 12) | Phase 7 |
@@ -2402,7 +2410,7 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 
 ## 23. Deferred backlog (Revision 16 item 12)
 
-Every item deferred so far that has no phase. **None of them is part of Phase 10** or of any phase until the owner assigns it; each returns only through a new revision.
+Every item deferred so far that has no phase (the three deferred reports confirmed by Revision 17 item 2). **None of them is part of Phase 10** or of any phase until the owner assigns it; each returns only through a new revision.
 
 | Item | Plan reference | Why deferred | Waits on |
 |---|---|---|---|
