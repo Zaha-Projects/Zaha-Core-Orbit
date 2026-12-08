@@ -1413,7 +1413,6 @@ return [
             'programs_officer' => 'موظف البرامج',
             'finance_officer' => 'موظف المالية',
             'maintenance_officer' => 'موظف الصيانة',
-            'transport_officer' => 'موظف النقل',
             'executive_manager' => 'مدير تنفيذي',
             'followup_officer' => 'موظف المتابعة',
             'communication_head' => 'رئيس قسم الاتصال',
@@ -1421,8 +1420,6 @@ return [
             'reports_viewer' => 'مستعرض التقارير',
             'staff' => 'موظف',
             'movement_manager' => 'مدير الحركة',
-            'movement_editor' => 'محرر الحركة',
-            'movement_viewer' => 'عارض الحركة',
         ],
         'modules' => [
             'agenda' => 'الأجندة',

@@ -1,9 +1,18 @@
 # Movement & Fleet Management Module — Implementation Plan
 
-> **Status:** Implementation-ready plan, pending sign-off on the open decisions in §22. Nothing in this document has been implemented.
+> **Status:** Phases 0–10 are complete in code (2026-12-08); nothing is deployed yet. See "Project status" below.
 > **Date:** 2026-11-10
 > **Supersedes:** [`movement-module-architecture-proposal.md`](movement-module-architecture-proposal.md). That proposal assumed legacy data must be preserved and the existing roles and routes kept. The business has now overruled both assumptions.
 > **Evidence base:** [`movement-system-discovery-audit.md`](movement-system-discovery-audit.md) ("Audit §n"), plus a fresh read-only inspection of the repository for this plan.
+## Project status (2026-12-08)
+
+- **Built (Phases 0–10, in code on `movement-module`):** fleet, drivers, saved locations and unavailability; availability views; movement requests and review; trip planning with stops, assignment, conflict checks and pairing; publishing, public joining and the section seat matrix; the public schedule (list, day, week, month); trip merging and revert; execution (manager controls, and the driver workspace behind the driver self-service setting); five reports with CSV; in-app notifications. All legacy transport code, tables, roles, redirects and URLs are removed (Phase 10). Module guide: `app/Modules/Movement/README.md`.
+- **Deferred (§23):** the Maps Platform part (D10), breakdown reassignment, the Events link (D17), three further reports, the report branch/context filter (D24), a passenger manifest, email/SMS, releasing no-show seats, the dashboard card, a KPI module and other optional items. Open decisions outside Movement: D11, D18.
+- **Before deployment:**
+  1. a manual browser check of the main screens (RTL and mobile widths): it has never been done; every phase so far is verified by automated tests and light checks only;
+  2. the pre-flight in [`movement-deployment-runbook.md`](movement-deployment-runbook.md) §3 must pass on production (zero legacy role holders, zero legacy rows, zero notifications linking to legacy URLs); then follow that runbook, one deployment for 4A to Phase 10;
+  3. choose `MOVEMENT_BOOKING_MODE` for go-live (default `auto_confirm`).
+
 > **Revision 2 (2026-11-10):** incorporates the 16-point technical review. The changes:
 > - capacity is checked from Phase 5;
 > - request legs are protected from over-allocation across trips;
@@ -1789,7 +1798,7 @@ Every guarded `down()` documents its behaviour in a class docblock. The phase ac
 
 - **B** (`transport_request_feedback`, `transport_request_actions`, `transport_request_trips`, `transport_requests`):
   - Removed when the new request workflow goes live (end of Phase 4).
-  - Code: `TransportRequestsController`, models, `roles/transport/requests/index.blade.php`, routes, officer dashboard card, lang `roles.transport.requests.*`. **Done in 4B** (Revision 5). The old URLs are now redirects at `web.php:398-400`, removed in Phase 10 (D23).
+  - Code: `TransportRequestsController`, models, `roles/transport/requests/index.blade.php`, routes, officer dashboard card, lang `roles.transport.requests.*`. **Done in 4B** (Revision 5). The old URLs were redirects at `web.php:398-400` until Phase 10, which removed them (D23, Revision 19); they now return 404.
 - **C** (`movement_trips`, then `movement_days`) — **5A** (Revision 6):
   - Must be dropped **before** creating the new `movement_trips` table, because of the name collision.
   - Hence the drop migration is dated before `create_movement_trips_table` in Phase 5.
@@ -1809,7 +1818,7 @@ Every guarded `down()` documents its behaviour in a class docblock. The phase ac
 - Then remove (5B):
   - `Roles/TransportOfficer/DashboardController`, its view and route `web.php:408` (`use` line `web.php:26`);
   - the sidebar items `layouts/app.blade.php:238-239` and `$canAccessTransportSidebar` (`:63-66`).
-- **Old URL redirects (PROPOSED, cheap):** `/dashboard/transport*` → `/dashboard/movement`, kept for one release.
+- **Old URL redirects (PROPOSED, cheap):** `/dashboard/transport*` → `/dashboard/movement`, kept for one release. **Removed in Phase 10** (D23, Revision 19): the old URLs return 404.
 - All of these are category 4 migrations with the §18.1 pre-flight.
 
 ### 18.4 One-time import of real vehicles and drivers (DECISION REQUIRED D1)
@@ -1935,7 +1944,7 @@ flowchart LR
      - never revokes; idempotent.
      It is appended to `rightDatabaseSeeder` after `CompleteRolePermissionSeeder`.
   3. The `movement_driver` role, added to `RolesSeeder` additively with `name_ar`/`name_en` (D3).
-  4. A read-only artisan command `movement:legacy-role-holders` (`app/Console/Commands/MovementLegacyRoleHolders.php`, the approved R4 exception, Revision 3a) that lists the holders of `transport_officer`, `movement_editor` and `movement_viewer`, with counts. It writes nothing.
+  4. A read-only artisan command `movement:legacy-role-holders` (`app/Console/Commands/MovementLegacyRoleHolders.php`, the approved R4 exception, Revision 3a) that lists the holders of `transport_officer`, `movement_editor` and `movement_viewer`, with counts. It writes nothing. **Deleted in Phase 10** (Revision 19): the deployment runbook pre-flight checks the holders instead.
 - **Out of scope:**
   - Policies (created with their models, Phases 3–6);
   - `routes/movement.php`, the sidebar partial and the lang file (Phase 3);
@@ -1963,7 +1972,7 @@ flowchart LR
   1. `php artisan permission:create-role movement_driver web` (creates the role only if it is missing; changes nothing else);
   2. `php artisan db:seed --class=MovementPermissionSeeder --force`;
   3. set the `movement_driver` labels in Access → Roles: `سائق الحركة` / `Movement Driver`. Until then the role list shows the key;
-  4. `php artisan movement:legacy-role-holders` (read-only); keep the output for Phase 10.
+  4. `php artisan movement:legacy-role-holders` (read-only); keep the output for Phase 10. **Superseded** by `docs/movement-deployment-runbook.md` (Revision 19): the command is deleted and the runbook's pre-flight checks the holders.
 
 ### Phase 3 — Fleet, drivers, saved locations, unavailability
 - **Objective:** the manager can register and maintain resources.
@@ -2343,6 +2352,7 @@ flowchart LR
   8. **Rollback:** code only. The permission row may stay. A `settings` row created by the switch is harmless to older code.
 
 ### Phase 10 — Final cleanup: role retirement, documentation (Revision 13: old Phase 12, unchanged)
+- **Status: COMPLETE in code (2026-12-08), not yet deployed.** Commits: Revision 19 `694dc70` and the Phase 10 commit. Scope as in Revision 19 item 6, which supersedes the D3 timing below: every legacy redirect and temporary route name removed (old URLs return 404); the three legacy roles retired directly by `MovementRetireLegacyRolesSeeder` (idempotent; refuses while any user holds one); every code reference to them and `MovementLegacyRoleHolders` removed; `app/Modules/Movement/README.md` and `docs/movement-deployment-runbook.md` written; `docs/database-design.md` §7 updated; the audit and proposal docs marked historical. Verified by light checks, focused tests (404s, retirement twice, Movement roles intact) and one full-suite run against the baseline, all in disposable containers.
 - **Why separate and last:** it is destructive and depends on time after deploy (role holders at zero, D3; legacy redirect timing, D23).
 - **Scope:**
   - retire `transport_officer`, `movement_editor`, `movement_viewer` once holders = 0 (D3);
@@ -2408,6 +2418,8 @@ flowchart LR
 
 Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–8. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03), and Phase 7 (2026-12-06). Revision 13 (2026-12-06) merged the old Phases 8–12 into Phases 8–10; the notes and the "Blocks" column below use the new numbers (old 9 → 8, 10 and 11 → 9, 12 → 10).
 
+**Final status of every decision (2026-12-08, Phase 10 complete):** Approved and implemented: D1, D2, D3, D4, D5, D6, D7, D8, D9 (Phases 6 and 9), D12, D13, D14, D15, D16, D19, D20, D21, D22, D23. "No key" for now: D10 (Maps part deferred). Dropped for now: D24 (deferred backlog). Open, outside the built scope: D11 (application-wide, not Movement), D17 (Events link, deferred), D18 (Events owners). No open decision blocks deployment.
+
 **Phase 9 decisions, final status (2026-12-08, Revisions 16–18):** D9 (Phase 9 part), D13 (runtime setting, off by default), D15 (in-app only) and D21 (keep counted) Approved and implemented; Revision 17 (the `movement.settings.manage` switch, no-shows counted as served, walk-ins on a running trip from a stop not yet departed) is implemented. D17 open: the Events link stays deferred. D24 (the §17.2 branch/context report filter) dropped for now (Revision 19 item 1); Revision 18 approved (Revision 19 items 2–4). Phase 9 is complete in code (2026-12-08). **Phase 10 (Revision 19):** D23 Approved (remove every legacy redirect now); D3's retirement is done directly, in one release.
 
 **Phase 8 decisions, final status (2026-12-07):** D4 merge part Approved (Revision 14) and implemented: ±60 min and 2 km in `config('movement.merge')`. D10 "no key" for now: the Maps part (8C) is deferred, not dropped. Revisions 14 and 15 (exact revert times; the stored timing anchor) are implemented. Phase 8 is complete in code (2026-12-07).
@@ -2433,7 +2445,7 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 |---|---|---|---|---|
 | D1 | Do real vehicle/driver rows exist that must be imported? | **Decision:** build and test the one-time import command (§18.4); never run it against a real database during development. Inventory result: unknown, so production runs `--dry-run` first and the owner decides (Revision 4) | **Approved**: project owner, 2026-11-10. **Confirmed** 2026-11-30: import not needed, the old `vehicles` and `drivers` tables are empty on production (Revisions 8, 9) | Phase 3 (import only); 5B (done) |
 | D2 | Second approval stage (e.g. Programs Manager)? | **Decision: no.** The Movement Manager is the only approver (R15); no `pending_secondary_approval` and no config flag | **Approved**: project owner, 2026-11-11 | Phase 4 |
-| D3 | Retire `transport_officer`, `movement_editor`, `movement_viewer`? Create `movement_driver`? | **Decision:** create `movement_driver` (grants `movement.driver.workspace` only for now). Retire the three legacy roles in Phase 10 per the §14.2 retirement procedure; they are neither deleted nor de-seeded before that | **Approved**: project owner, 2026-11-10 | Phase 2 (roles), Phase 10 (retirement) |
+| D3 | Retire `transport_officer`, `movement_editor`, `movement_viewer`? Create `movement_driver`? | **Decision:** create `movement_driver` (grants `movement.driver.workspace` only for now). Retire the three legacy roles in Phase 10 per the §14.2 retirement procedure; they are neither deleted nor de-seeded before that | **Approved**: project owner, 2026-11-10. **Done** in Phase 10, directly in one release (Revision 19 item 6) | Phase 2 (roles), Phase 10 (retirement) |
 | D4 | Default buffers (pre/post trip, excess running %, dwell), merge time tolerance and distance threshold, booking close time | **Buffers decided:** pre-trip 15 min, post-trip 15 min, excess running 15 %, dwell 5 min (`config('movement.buffers')`). **Booking close decided:** 60 min before departure, automatic unless set manually (Revision 10). **Merge decided:** ±60 min and 2 km, config defaults (Revision 14) | **Approved**: buffers (2026-11-18), booking close (2026-12-01), merge part (2026-12-06, Revision 14) | Phase 5 (buffers), Phase 6 (close), Phase 8 (merge) |
 | D5 | Joining a published trip: instant confirmation or manager approval? | **Decision:** `auto_confirm` by default; `manager_approval` built and switchable by config; managers notified once per join. Either way pending bookings never hold seats (§11.1) | **Approved**: project owner, 2026-12-01 (Revision 10) | Phase 6 |
 | D6 | Vehicle size classes; vehicle home location | **Decision:** `size_class` ∈ `small`/`medium`/`large`; optional `home_location_id` on vehicles (FK `movement_locations`, nullOnDelete) | **Approved**: project owner, 2026-11-10 | Phase 3 |
@@ -2448,12 +2460,12 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D15 | Email/SMS notifications? | **Decision:** in-app only | **Approved**: project owner, 2026-12-08 (Revision 16 item 11) | Phase 9 |
 | D16 | Interactive calendar library (drag & drop)? | **Decision:** no library; server-rendered day, week and month grids | **Approved**: project owner, 2026-12-06 (Revision 12) | Phase 7 |
 | D17 | Should an Events transport need create a Movement request automatically? | **No**: prefilled "Request transport" link only | Open. The link is **deferred out of Phase 9** (Revision 16 item 8; Deferred backlog) | Deferred backlog |
-| D18 | Keep monthly-activity edit rights for movement roles? | Events owners to review; out of Movement scope | Open | — |
+| D18 | Keep monthly-activity edit rights for movement roles? | Events owners to review; out of Movement scope | Open. `transport_officer` left the monthly-activity role lists with its retirement (Revision 19 item 6); the `movement_manager` rights are unchanged | — |
 | D19 | **Movement module** FK/deletion policy: `restrictOnDelete` for ownership FKs (requester, booker) vs `nullOnDelete` | **Decision:** ownership FKs `restrictOnDelete`; actor columns (`created_by`, `status_changed_by`, …) `nullOnDelete`; catalogue tables (vehicle types, vehicles, drivers, locations) soft-delete (§7.12) | **Approved**: project owner, 2026-11-10 | Phase 3 |
 | D20 | Booking and request limits: max passengers per join booking, one active join booking per user per trip, rate limit | **Request part decided:** `client_token` idempotency and limiter `movement-requests` (10 writes/min per user) on request create/update/submit/resubmit/cancel. **Booking part decided:** 10 passengers per join; one active join per user per trip; `movement-bookings` limiter, 10 writes/min per user, on join and cancel | **Approved**: request part 2026-11-11; booking part 2026-12-01 (Revision 10) | Phase 4 (requests), Phase 6 (bookings) |
 | D21 | No-show seats: keep counted for the whole span, or release them for later sections? | **Decision:** keep counted for the whole span | **Approved**: project owner, 2026-12-08 (Revision 16 item 2) | Phase 9 |
 | D22 | Paired trips: should the driver wait with the vehicle by default (`driver_waits_between`)? | **Decision:** yes. `driver_waits_between` defaults to the pair's `vehicle_waits_between`; the manager can change it per pair (§13.7) | **Approved**: project owner, 2026-11-18 | Phase 5 |
-| D23 | Legacy redirects (old B URLs → `movement.requests.index`, plus any later legacy redirects): keep them until old `in_app_notifications` rows that link to legacy URLs are purged, or remove them on a fixed date? | **Decision:** remove them all in Phase 10; no production notice links to a legacy URL (the deployment pre-flight checks it) | **Approved**: project owner, 2026-12-08 (Revision 19 item 5) | Phase 10 |
+| D23 | Legacy redirects (old B URLs → `movement.requests.index`, plus any later legacy redirects): keep them until old `in_app_notifications` rows that link to legacy URLs are purged, or remove them on a fixed date? | **Decision:** remove them all in Phase 10; no production notice links to a legacy URL (the deployment pre-flight checks it) | **Approved**: project owner, 2026-12-08 (Revision 19 item 5). **Done** in Phase 10 | Phase 10 |
 | D24 | What does the §17.2 "branch/context metadata" report filter mean, given that trips have no branch (R5)? | (a) trip reports: trips with at least one counting booking of that branch/context; cancellations: the request and booking rows of that branch/context; or (b) remove the filter | **Dropped for now**: project owner, 2026-12-08 (Revision 19 item 1); in the Deferred backlog with both options | Deferred backlog |
 
 ---

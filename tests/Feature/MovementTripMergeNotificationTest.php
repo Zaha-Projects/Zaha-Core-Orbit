@@ -122,7 +122,7 @@ class MovementTripMergeNotificationTest extends TestCase
         $this->assertCount(0, $this->notices($targetBooker, 'movement.trip.merged'), 'the target\'s own times did not change');
         foreach ([$targetDriver, $sourceDriver] as $driver) {
             $notice = $this->notices($driver, 'movement.trip.merged')->sole();
-            $this->assertSame(['trip_merged_staff', null], [$notice->meta['event'], $notice->action_url], 'drivers get no link until screen 14');
+            $this->assertSame(['trip_merged_staff', null], [$notice->meta['event'], $notice->action_url], 'drivers get no link while driver self-service is off (Phase 9B)');
         }
         $staff = $this->notices($this->otherManager, 'movement.trip.merged')->sole();
         $this->assertSame(['trip_merged_staff', route('movement.trips.show', $target)], [$staff->meta['event'], $staff->action_url]);

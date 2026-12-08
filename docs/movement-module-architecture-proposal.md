@@ -1,5 +1,7 @@
 # Movement Module — Independent Architecture Proposal
 
+> **HISTORICAL (2026-12-08).** Kept for the record only; see [`movement-module-implementation-plan.md`](movement-module-implementation-plan.md) and `app/Modules/Movement/README.md`.
+
 > ⚠️ **SUPERSEDED (2026-11-10)** by [`movement-module-implementation-plan.md`](movement-module-implementation-plan.md).
 >
 > The business has since confirmed:

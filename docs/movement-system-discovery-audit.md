@@ -1,5 +1,7 @@
 # Movement / Transportation System — Discovery Audit
 
+> **HISTORICAL (2026-12-08).** This audit describes the system before the Movement module. Everything it lists as legacy (A, B, C, the old masters and the transport roles) has been removed; the module is documented in [`movement-module-implementation-plan.md`](movement-module-implementation-plan.md) and `app/Modules/Movement/README.md`. Kept for the record only.
+
 > **Status update (2026-11-10):** The business has answered several of the open questions in §14:
 > - Q1, Q11: no sub-system was adopted, and A is removed.
 > - Q2: requests feed shared, scheduled trips.

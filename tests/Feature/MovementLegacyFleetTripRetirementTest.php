@@ -2,13 +2,12 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Routing\RedirectController;
 use Tests\TestCase;
 
 /**
  * Movement Phase 1: the never-used legacy A fleet-trip subsystem (trips, trip_segments, trip_rounds)
- * is fully retired. B, C and the old masters followed in their own phases (4B, 5A, 5B); only the 4B
- * request redirects remain, until Phase 10 (D23; Revision 13 numbering). DB-free on purpose (see docs/movement-module-implementation-plan.md §3).
+ * is fully retired. B, C and the old masters followed in their own phases (4B, 5A, 5B); Phase 10 removed every
+ * legacy redirect and its route name (D23, Revision 19). DB-free on purpose (see docs/movement-module-implementation-plan.md §3).
  */
 class MovementLegacyFleetTripRetirementTest extends TestCase
 {
@@ -38,35 +37,24 @@ class MovementLegacyFleetTripRetirementTest extends TestCase
         ]);
     }
 
-    public function test_legacy_transport_report_name_now_redirects_to_the_movement_reports(): void
-    {
-        // Phase 9C (plan §17.1, Revision 16 item 10): the old URL now opens the Movement reports, not the hub.
-        $route = app('router')->getRoutes()->getByName('role.reports.transport.index');
-
-        $this->assertNotNull($route);
-        $this->assertSame('dashboard/reports/transport', $route->uri());
-        $this->assertSame(RedirectController::class, ltrim($route->getActionName(), '\\'));
-        $this->assertSame('/dashboard/movement/reports', $route->defaults['destination'] ?? null);
-        $this->assertSame(route('movement.reports.index'), url($route->defaults['destination']));
-        $this->assertContains('auth', $route->gatherMiddleware());
-    }
-
     /**
-     * @dataProvider untouchedRouteNames
+     * @dataProvider removedRedirectNames
      */
-    public function test_legacy_b_redirect_routes_remain_until_phase_12(string $name): void
+    public function test_legacy_redirect_route_names_are_gone(string $name): void
     {
-        // B route names resolve as redirects (Phase 4B) until Phase 10 (D23). C was retired in 5A and the old
-        // masters with the officer dashboard in 5B; see MovementLegacyFleetMasterRetirementTest.
-        $this->assertNotNull(app('router')->getRoutes()->getByName($name), "Route [{$name}] must stay until Phase 10.");
+        // Phase 10 (D23, Revision 19 item 5): every legacy redirect and its temporary route name is removed.
+        $this->assertNull(app('router')->getRoutes()->getByName($name), "Legacy redirect [{$name}] is still registered.");
     }
 
-    public function untouchedRouteNames(): array
+    public function removedRedirectNames(): array
     {
         return array_map(fn (string $name) => [$name], [
             'role.transport.requests.index',
             'role.transport.requests.process',
             'role.transport.requests.feedback',
+            'role.reports.transport.index',
+            'movement.fleet.overview',
+            'movement.published.index',
         ]);
     }
 

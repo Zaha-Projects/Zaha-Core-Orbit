@@ -63,7 +63,7 @@ class MonthlyActivityControllerRouteContractTest extends TestCase
             'followup.monthly-plans' => ['permission:followup.monthly_plans.view'],
             'role.relations.activities.index' => ['branch.isolation', 'role_or_permission:relations_manager|relations_officer|volunteer_coordinator|programs_manager|super_admin|monthly_activities.view'],
             'role.relations.activities.create' => ['branch.isolation', 'role_or_permission:relations_manager|relations_officer|super_admin|monthly_activities.create'],
-            'role.relations.activities.update' => ['role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|volunteer_coordinator|communication_head|transport_officer|movement_manager|administrative_unit_manager|super_admin'],
+            'role.relations.activities.update' => ['role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|volunteer_coordinator|communication_head|movement_manager|administrative_unit_manager|super_admin'],
             'role.relations.activities.destroy' => ['role:relations_manager|relations_officer|supervisor|branch_coordinator|super_admin'],
             'role.relations.activities.submit' => ['role:relations_manager|relations_officer|supervisor|relations_officer|super_admin'],
         ];

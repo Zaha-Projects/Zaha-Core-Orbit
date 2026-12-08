@@ -1394,7 +1394,6 @@ return [
             'programs_officer' => 'Programs Officer',
             'finance_officer' => 'Finance Officer',
             'maintenance_officer' => 'Maintenance Officer',
-            'transport_officer' => 'Transport Officer',
             'executive_manager' => 'Executive Manager',
             'followup_officer' => 'Follow-up Officer',
             'communication_head' => 'Communication Head',
@@ -1402,8 +1401,6 @@ return [
             'reports_viewer' => 'Reports Viewer',
             'staff' => 'Staff',
             'movement_manager' => 'Movement Manager',
-            'movement_editor' => 'Movement Editor',
-            'movement_viewer' => 'Movement Viewer',
         ],
         'modules' => [
             'agenda' => 'Agenda',

@@ -68,13 +68,26 @@
 | `maintenance_approvals` | اعتماد الإغلاق | maintenance_request_id (FK), step (branch_head/maintenance_head/it_head), decision, comment, approved_by, approved_at |
 | `maintenance_attachments` | مرفقات الصيانة | maintenance_request_id (FK), file_path, file_type, uploaded_by |
 
-### 7) النقل والحركة (Transport)
-| الجدول | الهدف | الحقول |
-| --- | --- | --- |
-| `vehicles` | مركبات زها | plate_no, vehicle_no, status, branch_id |
-| `drivers` | السائقون | name, phone, status |
+### 7) الحركة والنقل (Movement)
+وحدة الحركة (`App\Modules\Movement`) تملك جداولها كلها بالبادئة `movement_`. التفاصيل الكاملة في `docs/movement-module-implementation-plan.md` (§6–§7) و`app/Modules/Movement/README.md`. كل الأوقات مخزنة بتوقيت UTC.
 
-> الجداول القديمة `trips` و`trip_segments` و`trip_rounds` أُزيلت (لم تُستخدم تشغيلياً) عبر الترحيل `2026_11_10_000100_drop_legacy_fleet_trip_tables`. التصميم الجديد في `docs/movement-module-implementation-plan.md`.
+| الجدول | الهدف | أهم الحقول |
+| --- | --- | --- |
+| `movement_vehicle_types` | أنواع المركبات | code, name_ar, name_en, size_class, default_capacity |
+| `movement_vehicles` | أسطول الحركة | fleet_number, plate_number, vehicle_type_id, passenger_capacity, operational_status |
+| `movement_drivers` | السائقون | name, phone, user_id (اختياري)، licence_expires_on, employment_status |
+| `movement_locations` | الأماكن المحفوظة | name, address, latitude, longitude, maps_url |
+| `movement_unavailabilities` | فترات عدم توفر مركبة أو سائق | vehicle_id / driver_id, type, starts_at, ends_at |
+| `movement_requests` | طلبات الحركة | reference_no, requester_id, status, fulfilment_status, branch_id و context_* (بيانات وصفية) |
+| `movement_request_legs` | رحلتا الذهاب والعودة في الطلب | leg_type, passenger_count, required_arrival_at |
+| `movement_trips` | الرحلات المشتركة | reference_no, status, vehicle_id, driver_id, seat_capacity, planned/actual times, blocked_from/until |
+| `movement_trip_stops` | محطات الرحلة | sequence, name, planned/actual arrival و departure |
+| `movement_bookings` | الحجوزات على المقاطع | movement_trip_id, source (join / request / manager), pickup/dropoff stop, passenger_count, status |
+| `movement_trip_merges` | سجل دمج الرحلات والتراجع عنه | target/source trip, reason, reverted_at |
+
+إعداد الخدمة الذاتية للسائقين محفوظ في جدول `settings` العام بالمفتاح `movement_driver_self_service` (غيابه = موقوف).
+
+> الجداول القديمة أُزيلت ولم يبقَ منها شيء: `trips` و`trip_segments` و`trip_rounds` (`2026_11_10_000100`)، وجداول طلبات النقل `transport_request*` (`2026_11_11_000800`)، وجداول يوم الحركة القديمة `movement_days` و`movement_trips` القديم (`2026_11_18_000100`)، و`vehicles` و`drivers` (`2026_11_30_000100`). الأدوار القديمة `transport_officer` و`movement_editor` و`movement_viewer` أُلغيت في المرحلة 10.
 
 ### 8) مرفقات وتدقيق مشتركة
 | الجدول | الهدف | الحقول |

@@ -28,10 +28,9 @@ The active role catalogue comes from `RolesSeeder::roleDefinitions()`. Permissio
 | رئيس قسم الاتصال | `communication_head` | communications requests, media, and assigned approvals |
 | مسؤول المالية | `finance_officer` | finance operational screens and reports |
 | مسؤول الصيانة | `maintenance_officer` | maintenance requests, details, and attachments |
-| مسؤول النقل | `transport_officer` | vehicles, drivers, trips, and transport requests |
 | مستعرض التقارير | `reports_viewer` | read-only reporting, KPI, and enterprise analytics |
 | موظف | `staff` | staff agenda and Monthly visibility |
-| مدير الحركة | `movement_manager` | movement oversight |
+| مدير الحركة | `movement_manager` | the Movement module: fleet, drivers, requests, trips, bookings, reports (the retired `transport_officer`, `movement_editor` and `movement_viewer` roles were removed in Movement Phase 10) |
 | محرر الحركة | `movement_editor` | movement record editing through transport routes |
 | مستعرض الحركة | `movement_viewer` | read-only movement visibility |
 

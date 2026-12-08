@@ -346,12 +346,13 @@ class MovementReportsTest extends TestCase
 
     // ------------------------------------------------------------------ hub, redirect, admin overview (§17.1)
 
-    public function test_hub_card_old_url_redirect_and_admin_trips_count(): void
+    public function test_hub_card_old_url_gone_and_admin_trips_count(): void
     {
         $admin = $this->roleUser('super_admin');
         $this->actingAs($admin)->get(route('role.reports.index'))->assertOk()->assertSee(route('movement.reports.index'), false);
         $this->actingAs($this->roleUser('reports_viewer'))->get(route('role.reports.index'))->assertOk()->assertDontSee(route('movement.reports.index'), false);
-        $this->actingAs($this->manager)->get('/dashboard/reports/transport')->assertRedirect('/dashboard/movement/reports');
+        // Phase 10 (D23, Revision 19 item 5): the old report URL's redirect is removed; it returns 404.
+        $this->actingAs($this->manager)->get('/dashboard/reports/transport')->assertNotFound();
 
         $response = $this->actingAs($admin)->get(route('role.super_admin.reports'))->assertOk();
         $this->assertSame(Trip::query()->count(), $response->viewData('reportData')['overview']['trips']);

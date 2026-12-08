@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Console\Commands\MovementLegacyRoleHolders;
 use App\Models\Role;
 use App\Models\User;
 use App\Modules\Movement\Support\MovementPermission as P;
@@ -170,21 +169,6 @@ class MovementPermissionSeederTest extends TestCase
         $this->assertTrue(Role::findByName('movement_manager', 'web')->hasPermissionTo(P::REQUESTS_CREATE));
     }
 
-    public function test_legacy_roles_are_untouched(): void
-    {
-        $permissionsOf = fn (string $role) => Role::findByName($role, 'web')->permissions()->pluck('name')->sort()->values()->all();
-
-        foreach (MovementLegacyRoleHolders::LEGACY_ROLES as $legacy) {
-            $this->assertTrue(Role::query()->where('name', $legacy)->exists(), "Legacy role [{$legacy}] must still exist.");
-            $this->assertSame([], array_values(array_filter($permissionsOf($legacy), fn ($p) => str_starts_with($p, 'movement.'))), "Legacy role [{$legacy}] must not receive movement permissions.");
-        }
-
-        $before = array_map($permissionsOf, MovementLegacyRoleHolders::LEGACY_ROLES);
-        $this->seed(MovementPermissionSeeder::class);
-        $this->resetPermissionCache();
-        $this->assertSame($before, array_map($permissionsOf, MovementLegacyRoleHolders::LEGACY_ROLES));
-    }
-
     public function test_missing_movement_driver_role_is_skipped_with_a_warning_and_never_created(): void
     {
         // Production may run this seeder before RolesSeeder has created movement_driver.
@@ -251,34 +235,5 @@ class MovementPermissionSeederTest extends TestCase
             sort($expected);
             $this->assertSame($expected, $this->movementPermissionsOf(Role::findByName($roleName, 'web')));
         }
-    }
-
-    public function test_legacy_role_holder_command_reports_holders_and_writes_nothing(): void
-    {
-        $officer = $this->userWithRole('transport_officer');
-        $this->userWithRole('movement_viewer');
-        $this->userWithRole('movement_manager');
-
-        // Capture real command output (the test case mocks console output by default).
-        $this->withoutMockingConsoleOutput();
-
-        $statements = [];
-        DB::listen(function ($query) use (&$statements) {
-            $statements[] = $query->sql;
-        });
-
-        $this->assertSame(0, Artisan::call('movement:legacy-role-holders'));
-        $output = Artisan::output();
-
-        $this->assertNotEmpty($statements);
-        foreach ($statements as $sql) {
-            $this->assertMatchesRegularExpression('/^\s*select\b/i', $sql, "The holder report issued a non-SELECT statement: {$sql}");
-        }
-
-        $this->assertMatchesRegularExpression('/transport_officer\s*\|\s*1\b/', $output);
-        $this->assertMatchesRegularExpression('/movement_viewer\s*\|\s*1\b/', $output);
-        $this->assertMatchesRegularExpression('/movement_editor\s*\|\s*0\b/', $output);
-        $this->assertStringContainsString($officer->email, $output);
-        $this->assertStringNotContainsString('movement_manager', $output);
     }
 }

@@ -27,7 +27,7 @@ trait InteractsWithMonthlyActivities
         return [
             'relations_manager', 'relations_officer', 'supervisor', 'relations_officer',
             'followup_officer', 'evaluation_officer', 'volunteer_coordinator',
-            'branch_coordinator', 'communication_head', 'transport_officer',
+            'branch_coordinator', 'communication_head',
             'movement_manager', 'administrative_unit_manager', 'super_admin',
         ];
     }

@@ -183,12 +183,9 @@ class ProgramsManagerViewOnlyAccessTest extends TestCase
             'communication_head',
             'finance_officer',
             'maintenance_officer',
-            'transport_officer',
             'reports_viewer',
             'staff',
             'movement_manager',
-            'movement_editor',
-            'movement_viewer',
         ];
 
         foreach ($roles as $roleName) {
@@ -250,7 +247,6 @@ class ProgramsManagerViewOnlyAccessTest extends TestCase
             'volunteer_coordinator',
             'administrative_unit_manager',
             'communication_head',
-            'transport_officer',
             'movement_manager',
         ];
 
@@ -271,7 +267,7 @@ class ProgramsManagerViewOnlyAccessTest extends TestCase
             'execution_needs_payload' => ['needs_transport' => true],
         ]);
 
-        $this->actingAs($this->userWithRole('transport_officer', $branch))
+        $this->actingAs($this->userWithRole('movement_manager', $branch))
             ->get(route('role.relations.activities.show', $monthlyActivity))
             ->assertOk()
             ->assertSee('need_decision', false);

@@ -87,12 +87,9 @@ class RolesSeeder extends Seeder
             ['key' => 'communication_head', 'name_ar' => 'رئيس قسم الاتصال', 'name_en' => 'Communication Head'],
             ['key' => 'finance_officer', 'name_ar' => 'مسؤول المالية', 'name_en' => 'Finance Officer'],
             ['key' => 'maintenance_officer', 'name_ar' => 'مسؤول الصيانة', 'name_en' => 'Maintenance Officer'],
-            ['key' => 'transport_officer', 'name_ar' => 'مسؤول النقل', 'name_en' => 'Transport Officer'],
             ['key' => 'reports_viewer', 'name_ar' => 'مستعرض التقارير', 'name_en' => 'Reports Viewer'],
             ['key' => 'staff', 'name_ar' => 'موظف', 'name_en' => 'Staff'],
             ['key' => 'movement_manager', 'name_ar' => 'مدير الحركة', 'name_en' => 'Movement Manager'],
-            ['key' => 'movement_editor', 'name_ar' => 'محرر الحركة', 'name_en' => 'Movement Editor'],
-            ['key' => 'movement_viewer', 'name_ar' => 'مستعرض الحركة', 'name_en' => 'Movement Viewer'],
             ['key' => 'movement_driver', 'name_ar' => 'سائق الحركة', 'name_en' => 'Movement Driver'],
         ];
     }
@@ -255,7 +252,6 @@ class RolesSeeder extends Seeder
             ],
             'finance_officer' => ['agenda.view', 'reports.view'],
             'maintenance_officer' => ['agenda.view'],
-            'transport_officer' => ['agenda.view'],
             'evaluation_officer' => ['agenda.view', 'monthly_activities.view', 'monthly_activities.view_other_branches', 'evaluation.view', 'evaluation.manage', 'branches.view.all'],
             'evaluation_followup_viewer' => ['agenda.view', 'monthly_activities.view', 'monthly_activities.view_other_branches', 'evaluation.view', 'branches.view.all'],
             'volunteer_coordinator' => ['agenda.view', 'monthly_activities.view', 'monthly_activities.view_other_branches', 'monthly_activities.edit'],
@@ -263,8 +259,6 @@ class RolesSeeder extends Seeder
             'reports_viewer' => ['agenda.view', 'reports.view', 'kpi.view'],
             'staff' => ['agenda.view', 'monthly_activities.view'],
             'movement_manager' => ['agenda.view'],
-            'movement_editor' => ['agenda.view'],
-            'movement_viewer' => ['agenda.view'],
         ];
     }
 }

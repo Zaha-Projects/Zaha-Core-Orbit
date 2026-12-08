@@ -30,14 +30,12 @@ use App\Modules\Movement\Http\Controllers\Trips\TripMergeController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('dashboard/movement')->name('movement.')->group(function () {
-    // Module entry (5B, Revision 8): the target of the /dashboard/transport* redirects. Since Phase 7 it opens the
-    // Overview (screen 1, Revision 12 item 5).
+    // Module entry (5B, Revision 8): opens the Overview (screen 1, Revision 12 item 5).
     Route::redirect('/', '/dashboard/movement/overview')->name('home');
 
     // Public (every authenticated user): aggregates only (D7); manager panels and details behind their permissions
-    // (Revision 12 item 7). The Revision 4 fleet overview is absorbed by the Overview and redirects to it.
+    // (Revision 12 item 7). The Overview absorbed the Revision 4 fleet overview, whose redirect was removed in Phase 10.
     Route::get('/overview', [MovementDashboardController::class, 'overview'])->name('overview');
-    Route::redirect('/fleet-overview', '/dashboard/movement/overview')->name('fleet.overview');
     Route::get('/availability/summary', [AvailabilityController::class, 'summary'])->name('availability.summary');
     Route::get('/availability/vehicles', [AvailabilityController::class, 'vehicles'])->name('availability.vehicles');
     Route::get('/availability/drivers', [AvailabilityController::class, 'drivers'])->name('availability.drivers');
@@ -124,10 +122,9 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
     Route::get('/settings', [MovementSettingsController::class, 'edit'])->name('settings.edit');
     Route::put('/settings', [MovementSettingsController::class, 'update'])->name('settings.update');
 
-    // Published trips and joining (Phase 6, screens 10–11; R8: every authenticated active user). The minimal list
-    // redirects to the schedule since Phase 7 (Revision 12 item 6). Join is throttled by movement-bookings (D20).
+    // Published trips and joining (Phase 6, screens 10–11; R8: every authenticated active user). Trips are listed by
+    // the schedule (Revision 12 item 6); the old list redirect was removed in Phase 10. Join is throttled by movement-bookings (D20).
     Route::prefix('published-trips')->name('published.')->group(function () {
-        Route::redirect('/', '/dashboard/movement/schedule')->name('index');
         Route::get('/suggestions', [PublicTripController::class, 'suggestions'])->name('suggestions');
         Route::get('/{trip}', [PublicTripController::class, 'show'])->whereNumber('trip')->name('show');
         Route::get('/{trip}/join', [BookingController::class, 'create'])->whereNumber('trip')->name('join');

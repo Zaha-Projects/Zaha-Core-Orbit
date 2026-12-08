@@ -19,7 +19,7 @@ use Tests\TestCase;
 /**
  * Phase 7 (plan §16 screens 1, 4, 5, 9; Revision 12): the Overview with its manager panels, vehicle and driver
  * availability, the schedule (list / day / week / month, filters, local-day boundaries, midnight-crossing trips),
- * D7 and Revision 11 visibility, the summary endpoint's from/until window, movement.home and both redirects.
+ * D7 and Revision 11 visibility, the summary endpoint's from/until window, movement.home, and the removed redirects (404).
  * Database test — run only against a disposable database (CLAUDE.md, database safety).
  */
 class MovementScheduleHttpTest extends TestCase
@@ -94,11 +94,12 @@ class MovementScheduleHttpTest extends TestCase
 
     // ---- entry points and redirects -----------------------------------------------------------------------
 
-    public function test_home_opens_the_overview_and_the_old_pages_redirect(): void
+    public function test_home_opens_the_overview_and_the_old_pages_are_gone(): void
     {
         $this->actingAs($this->other)->get(route('movement.home'))->assertRedirect('/dashboard/movement/overview');
-        $this->actingAs($this->other)->get('/dashboard/movement/fleet-overview')->assertRedirect('/dashboard/movement/overview');
-        $this->actingAs($this->other)->get('/dashboard/movement/published-trips')->assertRedirect('/dashboard/movement/schedule');
+        // Phase 10 (D23, Revision 19 item 5): the fleet-overview and minimal-list redirects are removed.
+        $this->actingAs($this->other)->get('/dashboard/movement/fleet-overview')->assertNotFound();
+        $this->actingAs($this->other)->get('/dashboard/movement/published-trips')->assertNotFound();
         $this->actingAs($this->other)->get(route('movement.overview'))->assertOk()->assertSee(__('movement.nav.overview'))->assertSee(__('movement.nav.schedule'));
     }
 

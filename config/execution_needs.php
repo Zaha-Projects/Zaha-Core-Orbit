@@ -18,7 +18,7 @@ return [
         'supplies' => ['roles' => ['supervisor']],
         'official_sponsorship' => ['roles' => ['branch_coordinator']],
         'external_partners' => ['roles' => ['branch_coordinator']],
-        'transport' => ['roles' => ['transport_officer', 'movement_manager']],
+        'transport' => ['roles' => ['movement_manager']], // Movement Phase 10 (plan §17.1): the Movement Department decides
         'maintenance_workers' => ['roles' => ['administrative_unit_manager']],
         'gifts_shields' => ['roles' => ['branch_coordinator']],
         'programs_participation' => ['roles' => ['supervisor']],

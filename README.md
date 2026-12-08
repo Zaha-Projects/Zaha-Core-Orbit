@@ -134,7 +134,7 @@ php artisan view:clear
 - **الأنشطة الشهرية**: `/dashboard/relations/monthly-activities*`
 - **المالية**: `/dashboard/finance/*`
 - **الصيانة**: `/dashboard/maintenance/*`
-- **النقل والحركة**: `/dashboard/transport/*`
+- **الحركة**: `/dashboard/movement/*` (انظر `app/Modules/Movement/README.md`)
 - **التقارير**: `/dashboard/reports/*`
 - **Enterprise / الأرشفة والإحصاءات المؤسسية**: `/dashboard/enterprise*`
 

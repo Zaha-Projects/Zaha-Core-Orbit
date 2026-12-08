@@ -21,8 +21,6 @@
         'evaluation_followup_viewer' => 'fa-chart-line',
         'maintenance_officer' => 'fa-screwdriver-wrench',
         'finance_officer' => 'fa-coins',
-        'transport_officer' => 'fa-truck',
-        'movement_editor' => 'fa-route',
     ];
 
     $fallbackBranchColors = ['#2563EB', '#0EA5E9', '#22C55E', '#F59E0B', '#8B5CF6', '#14B8A6', '#F97316', '#E11D48', '#06B6D4', '#A855F7'];

@@ -87,7 +87,7 @@ class MovementTripNotificationTest extends TestCase
         $this->assertCount(1, $ownerNotice);
         $this->assertCount(1, $driverNotice);
         $this->assertSame(route('movement.published.show', $trip), $ownerNotice->first()->action_url, 'Trip notices link to the public trip page (Revision 10 item 10).');
-        $this->assertNull($driverNotice->first()->action_url, 'Drivers have no trip page until screen 14 (Revision 7).');
+        $this->assertNull($driverNotice->first()->action_url, 'Drivers get no link while driver self-service is off (screen 14, Phase 9B).');
         $this->assertSame(['trip_scheduled', $trip->reference_no], [$ownerNotice->first()->meta['event'], $ownerNotice->first()->meta['reference_no']]);
         $this->assertStringContainsString('2030-01-15 08:00', $ownerNotice->first()->message);
         $this->assertCount(0, $this->notices($this->actor()));
