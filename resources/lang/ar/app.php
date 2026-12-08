@@ -1501,6 +1501,7 @@ return [
             'centers' => 'المراكز',
             'users' => 'المستخدمون',
             'vehicles' => 'المركبات',
+            'trips' => 'الرحلات',
         ],
         'operations' => [
             'title' => 'ملخص العمليات',

@@ -1531,6 +1531,7 @@ return [
             'centers' => 'Centers',
             'users' => 'Users',
             'vehicles' => 'Vehicles',
+            'trips' => 'Trips',
         ],
         'operations' => [
             'title' => 'Operations summary',

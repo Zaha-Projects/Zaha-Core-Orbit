@@ -17,6 +17,7 @@ use App\Models\Payment;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\WorkflowInstance;
+use App\Modules\Movement\Models\Trip as MovementTrip;
 use App\Modules\Movement\Models\Vehicle as MovementVehicle;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -193,6 +194,7 @@ class AdminReportsService
             'branches' => Branch::count(),
             'users' => User::count(),
             'vehicles' => MovementVehicle::count(), // Movement fleet since 5B (plan Revision 6 item 7); key unchanged
+            'trips' => MovementTrip::count(), // Movement trips (plan §17.1, Phase 9C)
         ];
     }
 

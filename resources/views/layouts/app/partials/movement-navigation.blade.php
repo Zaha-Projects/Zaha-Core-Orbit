@@ -6,7 +6,7 @@
     opens the schedule (screen 9); the availability screens are reached from the Overview. Since 5B this
     group is the only transport navigation: the legacy vehicles/drivers items and their sidebar flag are gone (§16).
     Phase 9B: "My trips" (screen 14) only while driver self-service is on and the user drives (TripPolicy::workspaceDriver);
-    "Movement settings" for movement.settings.manage (Revision 17 item 1).
+    "Movement settings" for movement.settings.manage (Revision 17 item 1). Phase 9C: "Reports" for movement.reports.view.
 --}}
 @php
     $movementUser = auth()->user();
@@ -23,6 +23,7 @@
         $movementUser?->can('viewAny', \App\Modules\Movement\Models\Driver::class) ? ['route' => 'movement.drivers.index', 'match' => 'movement.drivers.*', 'icon' => 'fa-id-card', 'label' => __('movement.nav.drivers')] : null,
         $movementUser?->can('viewAny', \App\Modules\Movement\Models\Location::class) ? ['route' => 'movement.locations.index', 'match' => 'movement.locations.*', 'icon' => 'fa-location-dot', 'label' => __('movement.nav.locations')] : null,
         $movementUser && app(\App\Modules\Movement\Policies\TripPolicy::class)->workspaceDriver($movementUser) ? ['route' => 'movement.driver.index', 'match' => 'movement.driver.*', 'icon' => 'fa-id-badge', 'label' => __('movement.nav.driver_workspace')] : null,
+        $movementUser?->can('viewReports', \App\Modules\Movement\Models\Trip::class) ? ['route' => 'movement.reports.index', 'match' => 'movement.reports.*', 'icon' => 'fa-chart-column', 'label' => __('movement.nav.reports')] : null,
         $movementUser?->can('manageDriverSelfService', \App\Modules\Movement\Models\Trip::class) ? ['route' => 'movement.settings.edit', 'match' => 'movement.settings.*', 'icon' => 'fa-sliders', 'label' => __('movement.nav.settings')] : null,
     ]));
     $movementMenuOpen = request()->routeIs('movement.*');

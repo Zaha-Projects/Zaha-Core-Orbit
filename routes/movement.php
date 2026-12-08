@@ -13,7 +13,9 @@ use App\Modules\Movement\Http\Controllers\Fleet\VehicleController;
 use App\Modules\Movement\Http\Controllers\Fleet\VehicleTypeController;
 use App\Modules\Movement\Http\Controllers\AvailabilityController;
 use App\Modules\Movement\Http\Controllers\DriverWorkspaceController;
+use App\Modules\Movement\Http\Controllers\MovementReportController;
 use App\Modules\Movement\Http\Controllers\MovementSettingsController;
+use App\Modules\Movement\Services\MovementReportService;
 use App\Modules\Movement\Http\Controllers\Bookings\BookingController;
 use App\Modules\Movement\Http\Controllers\Bookings\BookingDecisionController;
 use App\Modules\Movement\Http\Controllers\MovementDashboardController;
@@ -109,6 +111,13 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::post('/trips/{trip}/acknowledge', [DriverWorkspaceController::class, 'acknowledge'])->whereNumber('trip')->name('trips.acknowledge');
         Route::post('/trips/{trip}/record', [DriverWorkspaceController::class, 'record'])->whereNumber('trip')->name('trips.record');
         Route::post('/trips/{trip}/bookings/{booking}/no-show', [DriverWorkspaceController::class, 'noShow'])->whereNumber(['trip', 'booking'])->name('trips.no-show');
+    });
+
+    // Reports (screen 15, §17.2; Phase 9C): movement.reports.view; filters, CSV export.
+    Route::prefix('reports')->name('reports.')->group(function () {
+        Route::get('/', [MovementReportController::class, 'index'])->name('index');
+        Route::get('/{report}', [MovementReportController::class, 'show'])->where('report', implode('|', MovementReportService::REPORTS))->name('show');
+        Route::get('/{report}/export', [MovementReportController::class, 'export'])->where('report', implode('|', MovementReportService::REPORTS))->name('export');
     });
 
     // Movement settings (Phase 9B; movement.settings.manage, Revision 17): the driver self-service switch.

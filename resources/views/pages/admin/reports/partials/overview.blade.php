@@ -7,6 +7,7 @@
                 <li class="list-group-item d-flex justify-content-between"><span>{{ __('app.reports.structure.branches') }}</span><strong>{{ $reportData['overview']['branches'] }}</strong></li>
                 <li class="list-group-item d-flex justify-content-between"><span>{{ __('app.reports.structure.users') }}</span><strong>{{ $reportData['overview']['users'] }}</strong></li>
                 <li class="list-group-item d-flex justify-content-between"><span>{{ __('app.reports.structure.vehicles') }}</span><strong>{{ $reportData['overview']['vehicles'] }}</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>{{ __('app.reports.structure.trips') }}</span><strong>{{ $reportData['overview']['trips'] ?? '—' }}</strong></li>
             </ul>
         </div></div>
     </div>

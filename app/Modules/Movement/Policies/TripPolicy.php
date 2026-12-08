@@ -121,6 +121,12 @@ class TripPolicy
         return $this->allows($user, MovementPermission::SETTINGS_MANAGE);
     }
 
+    /** Movement reports (§17.2, screen 15; D12: movement_manager, super_admin, executive_manager). */
+    public function viewReports(User $user): bool
+    {
+        return $this->allows($user, MovementPermission::REPORTS_VIEW);
+    }
+
     /**
      * The user is this trip's driver and may act as one (D13, §13.3): driver self-service is on, the user is active and
      * holds movement.driver.workspace, and the trip's driver is an active, not deleted driver record linked to this user.

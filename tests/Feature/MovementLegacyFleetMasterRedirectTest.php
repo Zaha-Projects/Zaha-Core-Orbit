@@ -81,7 +81,8 @@ class MovementLegacyFleetMasterRedirectTest extends TestCase
         $response = $this->actingAs($this->user('super_admin'))->get(route('role.super_admin.reports'))->assertOk();
 
         $this->assertSame(2, $response->viewData('reportData')['overview']['vehicles']);
-        $this->assertSame(['branches', 'users', 'vehicles'], array_keys($response->viewData('reportData')['overview']));
+        // Phase 9C (plan §17.1, Revision 16 item 10) adds the Movement trips count.
+        $this->assertSame(['branches', 'users', 'vehicles', 'trips'], array_keys($response->viewData('reportData')['overview']));
     }
 
     public function test_sidebar_shows_only_the_movement_group(): void

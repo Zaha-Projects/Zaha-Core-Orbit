@@ -38,14 +38,16 @@ class MovementLegacyFleetTripRetirementTest extends TestCase
         ]);
     }
 
-    public function test_legacy_transport_report_name_now_redirects_to_the_reports_hub(): void
+    public function test_legacy_transport_report_name_now_redirects_to_the_movement_reports(): void
     {
+        // Phase 9C (plan §17.1, Revision 16 item 10): the old URL now opens the Movement reports, not the hub.
         $route = app('router')->getRoutes()->getByName('role.reports.transport.index');
 
         $this->assertNotNull($route);
         $this->assertSame('dashboard/reports/transport', $route->uri());
         $this->assertSame(RedirectController::class, ltrim($route->getActionName(), '\\'));
-        $this->assertSame('/dashboard/reports/overview', $route->defaults['destination'] ?? null);
+        $this->assertSame('/dashboard/movement/reports', $route->defaults['destination'] ?? null);
+        $this->assertSame(route('movement.reports.index'), url($route->defaults['destination']));
         $this->assertContains('auth', $route->gatherMiddleware());
     }
 

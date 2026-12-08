@@ -413,8 +413,8 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/dashboard/reports/monthly', '/dashboard/reports/overview')->name('role.reports.monthly.index');
     Route::get('/dashboard/reports/finance', [FinanceReportsController::class, 'index'])->middleware('role_or_permission:reports_viewer|followup_officer|super_admin|reports.view')->name('role.reports.finance.index');
     Route::get('/dashboard/reports/maintenance', [MaintenanceReportsController::class, 'index'])->middleware('role_or_permission:reports_viewer|followup_officer|super_admin|reports.view')->name('role.reports.maintenance.index');
-    // Legacy fleet-trip report retired with the unused trips subsystem (Movement Phase 1); Movement reports arrive in a later phase.
-    Route::redirect('/dashboard/reports/transport', '/dashboard/reports/overview')->name('role.reports.transport.index');
+    // Legacy fleet-trip report URL (retired in Movement Phase 1) now opens the Movement reports (Movement Phase 9C, §17.1).
+    Route::redirect('/dashboard/reports/transport', '/dashboard/movement/reports')->name('role.reports.transport.index');
     Route::get('/dashboard/reports/kpis', [MonthlyKpisController::class, 'index'])->middleware('role_or_permission:reports_viewer|followup_officer|super_admin|kpi.view')->name('role.reports.kpis.index');
 
     // Retired Enterprise Analytics URLs (Phase 2/6): kept as redirects to their KPI replacements for bookmarks.
