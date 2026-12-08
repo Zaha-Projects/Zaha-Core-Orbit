@@ -302,6 +302,35 @@
 > 1. **Exact revert of the target's times.** `movement_trip_merges` gains `target_timing_before` JSON (§7.11): the target's departure before and after the merge, and, for each target stop whose preceding section the merge changed, its previous stop, running seconds and distance. A revert puts those sections back where the original neighbour is back, and restores the departure when nothing retimed the target since. Owner-approved change to the 8A create migration (`2026_12_06_000100`), made before any deployment or merge existed; still category 3.
 > 2. **The target keeps its timing anchor.** A depart-at trip keeps its departure; an arrive-by trip keeps its arrival at the anchor stop, so its departure moves earlier; a "latest" trip gets the latest departure that meets every deadline, including the moved bookings. The preview shows the new times; deadlines and resources are re-checked under the locks as before.
 > 3. **The anchor is stored** (the plan did not store it; the owner chose this on 2026-12-07): `movement_trips.timetable_anchor` (`depart_at` | `arrive_by` | `latest`, nullable: null = timed before the column, treated as depart-at) and `timetable_anchor_stop_id` (FK `movement_trip_stops`, null on delete), written by `setTimetable()` (§7.8, §9.4). New migration `2026_12_07_000100`, category 5: `down()` refuses while any trip has an anchor. Only the merge and its revert follow the anchor; the other stop edits keep today's rule (the departure stays).
+>
+> **Revision 16 (2026-12-08), owner-approved, recorded before 9A coding** (answers to the Phase 9 planning questions; plan only):
+> 1. **D13 Approved as a runtime setting: driver self-service, off by default.**
+>    - **Storage:** the existing application settings table (`settings`, `App\Models\Setting`), key `movement_driver_self_service`, value `'1'` (on) or `'0'` (off); a missing row means off. No schema change, no deploy needed to switch it.
+>    - **Who changes it:** users with `movement.trips.execute` (the permission that already records execution on any trip; held by `movement_manager` and `super_admin`). Every change is audited (`settings.driver_self_service_changed`, old and new value).
+>    - **One switch** covers the whole driver workspace: viewing own trips, acknowledging, and recording departures, arrivals and no-shows. It applies only to drivers linked to an active user account (§13.3) who hold `movement.driver.workspace`; a driver without an account never acts.
+>    - **Off:** managers record all execution (times and no-shows); every driver action is refused; nothing in the UI points drivers to a workspace.
+>    - **On:** a linked driver acts on the trips assigned to their own driver record only; managers can still record and correct anything.
+>    - **Corrections:** managers (`movement.trips.execute`) can correct any recorded time or no-show, with a reason, audited, in both modes.
+>    - `movement_driver` still holds only `movement.driver.workspace`; drivers never get `movement.trips.execute` (that would cover every trip). This closes the §14.2 note "adding `movement.trips.execute` for own trips needs D13".
+> 2. **D21 Approved:** no-show seats stay counted for the whole span (§11.1, §13.6).
+> 3. **D9 for Phase 9 Approved:** only when driver self-service is on and the driver has an account, the driver workspace shows, per stop, each booking's booker name and passenger count, so the driver can mark a no-show. No individual passenger names anywhere. Counts only everywhere else. The manager's execution panel shows booker names per stop in both modes.
+> 4. **Breakdown reassignment (§13.6, vehicle reassigned once `in_progress`) is deferred.** In-progress trips stay non-editable (`EDITABLE_STATUSES`). Listed in the Deferred backlog.
+> 5. **Schedule visibility:** in-progress trips appear for everyone who can see published trips (the schedule and the public trip page, `TripPolicy::viewPublic`); completed trips only for their bookers and for planners. Built in 9A.
+> 6. **Running late:** the trip keeps its planned busy window (`blocked_from`/`blocked_until`); a trip still `in_progress` past its planned arrival shows as a conflict on the Overview. The Overview is UI, so this is built in 9B.
+> 7. **Walk-ins Approved** as a manager-created booking (`source='manager'`) with the manager as the booker, a passenger count and a contact note (stored in `movement_bookings.notes`, required for a walk-in). The contact note is visible to managers only: never on public pages, driver views or notifications. On-behalf bookings name an active user as the booker; their note is optional and is equally manager-only.
+> 8. **D17:** the Events "Request transport" link is deferred out of Phase 9 (Deferred backlog).
+> 9. **Licence-expiry command dropped:** the Overview already flags expired and expiring licences (D8). The §15.5 row and the Phase 9 scope item are removed.
+> 10. **Reports:** 9C builds five: trips by date and route; vehicle utilisation; seat utilisation and occupancy (the two §17.2 seat rows); driver workload; cancellations. The other §17.2 rows (requests by status, maintenance/unavailability, merged trips) are deferred (Deferred backlog).
+> 11. **D15 Approved:** in-app notifications only.
+> 12. **New section "Deferred backlog"** (after §22) lists every item deferred so far, each with its reason and the decision it waits on. None of them is part of Phase 10.
+> 13. **9A implementation rules** (stated here so they are reviewable; no other decision is needed for 9A):
+>     - **Order of recording:** the departure from the first stop starts the trip (`scheduled`/`published → in_progress`, `actual_departure_at`); the arrival at the last stop completes it (`in_progress → completed`, `actual_arrival_at`) and refreshes the fulfilment of the requests it serves (§8.5). Each new time must come after every time already recorded on the trip; intermediate stops may be skipped, but a skipped time cannot be recorded afterwards (only corrected by a manager once recorded). No time may be in the future.
+>     - **Drivers record the current time;** managers may also enter an earlier time.
+>     - **No-show:** a `confirmed` booking on an `in_progress` or `completed` trip, once its pickup stop's actual (else planned) departure has passed (§13.6). It keeps its seats (D21). For a request booking, §8.5 and §11.6 count `confirmed` only, so a no-show lowers that request's fulfilment and notifies the managers, as any drop does (§15.2).
+>     - **Corrections** change a recorded time (keeping the recorded order) or turn a no-show back into `confirmed`. Undoing a start or a completion is not supported.
+>     - **Acknowledgement:** the trip's own driver (self-service on), while the trip is `scheduled` or `published`. Assigning a different driver clears it.
+>     - **Manager-created bookings** (`movement.bookings.manage`, `BookingPolicy::createForOthers`): on `draft`, `scheduled` or `published` trips with seats set, under the trip lock with the section seat check (§11.4); they ignore joining switches and the booking close time, are always `confirmed`, and move with merges like every booking. Managers can cancel them with a reason (`BookingService::cancel`).
+>     - **Merge revert guard** (§12.4): refused once any stop of the target has a recorded time, in addition to the status check.
 
 ## Labels
 
@@ -1335,9 +1364,9 @@ The confirmed requirements only demand the outcomes "no overlapping assignment" 
 | Situation | Rule |
 |---|---|
 | **Vehicle capacity edited** (the master record) after trips are scheduled | A trip keeps its own `seat_capacity` snapshot, so historical trips never change. Lowering `passenger_capacity` below the `seat_capacity` of any **non-terminal** trip (`draft`, `scheduled`, `published`) using this vehicle is **rejected**, and the affected trips are listed. The manager must first reassign the vehicle or reduce those trips' `seat_capacity`; a reduction is allowed only if it stays ≥ the trip's max section load. Raising capacity never changes existing trips automatically |
-| **Vehicle reassigned** on a `scheduled`/`published` trip | Lock order §5.2. The new vehicle must be free (§13.4, incl. §13.7), and its capacity must be ≥ the trip's max section load. `seat_capacity` is re-snapshotted as `min(new vehicle capacity, previous seat_capacity)` unless the manager enters another valid value. Audit `trip.vehicle_reassigned` with old/new values. Notify the bookers if the vehicle type changes. Not allowed once `in_progress` except by the manager with a reason (breakdown); the incident is logged |
+| **Vehicle reassigned** on a `scheduled`/`published` trip | Lock order §5.2. The new vehicle must be free (§13.4, incl. §13.7), and its capacity must be ≥ the trip's max section load. `seat_capacity` is re-snapshotted as `min(new vehicle capacity, previous seat_capacity)` unless the manager enters another valid value. Audit `trip.vehicle_reassigned` with old/new values. Notify the bookers if the vehicle type changes. Not allowed once `in_progress` except by the manager with a reason (breakdown); the incident is logged. **Breakdown reassignment is deferred (Revision 16 item 4; Deferred backlog): in-progress trips stay non-editable** |
 | **Driver reassigned** after scheduling | Same locking and availability rules. Notify both the old and the new driver. Audit `trip.driver_reassigned`. If no driver is assigned, the trip drops to `draft` (§15.3) and the fulfilment of the affected requests is refreshed |
-| **No-show passengers** | `no_show` can be recorded only after the pickup stop's actual or planned departure, by the manager or the trip's driver (D13). The seats **stay counted** for that trip (§11.1), because the seats were held and the sections at or after pickup are already in motion. Releasing no-show seats for later stops is **not** supported initially (D21). Reports show booked vs boarded vs no-show separately |
+| **No-show passengers** | `no_show` can be recorded only after the pickup stop's actual or planned departure, by the manager or the trip's driver (D13). The seats **stay counted** for that trip (§11.1), because the seats were held and the sections at or after pickup are already in motion. Releasing no-show seats for later stops is **not** supported (D21 Approved, Revision 16). The driver records no-shows only while driver self-service is on (D13 Approved as a runtime setting, Revision 16 item 1). Reports show booked vs boarded vs no-show separately |
 | **Bookings or assignments changed after the fact** | Reports read the **current** state of bookings and trips, plus snapshots: `seat_capacity`, stop names and coordinates, `planned_*` times, and `actual_*` times. Every change of vehicle, driver, time, stop, capacity or booking status is in `audit_logs` (`module='movement'`), so "what was planned at publication" can be reconstructed. Cancelled and merged records are kept, never deleted (§7.12). Reports state whether they count by current state or by state at completion (completion state = the state when the trip moved to `completed`, recorded in the audit log) |
 | **Legacy A** | Contributes nothing to history or reports; it is removed entirely (R2) |
 | **Vehicle status change or soft delete while on a trip** (Revision 6) | Refused while the vehicle is on a non-terminal trip (`draft`, `scheduled`; `published` from Phase 6) when the new status is `maintenance`, `out_of_service` or `inactive`, and refused for a soft delete. The error names the blocking trips |
@@ -1406,7 +1435,7 @@ These are enforced by `auth` + Policies. Policies also ensure the user record is
 | `relations_officer` (VERIFIED) — Branch Relations Officer | Requester | `movement.requests.create` |
 | `supervisor` (VERIFIED) — Branch Manager (رئيس فرع) | Requester | `movement.requests.create`. Sees **own requests only** at launch (D12 Approved) |
 | `super_admin` | Full access | all `movement.*` (explicit) + Gate::before |
-| `movement_driver` (**new**, D3 Approved) | Driver workspace | `movement.driver.workspace` only. Adding `movement.trips.execute` for own trips needs D13 |
+| `movement_driver` (**new**, D3 Approved) | Driver workspace | `movement.driver.workspace` only. Own-trip execution comes from that permission plus the driver self-service setting (D13, Revision 16 item 1); drivers never get `movement.trips.execute` |
 | `executive_manager` (VERIFIED key) | Reports | `movement.reports.view` (D12 Approved) |
 | `reports_viewer` | — | No movement permission (D12 Approved: reports go to `movement_manager`, `super_admin`, `executive_manager` only) |
 | `transport_officer` | Superseded by `movement_manager` | Retire (D3): reassign holders, remove from sidebar, role guide and `config/execution_needs.php` (Events-owned config, coordinate) |
@@ -1445,8 +1474,10 @@ Legend: ✅ allowed · own = own records only · — not allowed
 | Manage vehicles, types, unavailability | ✅ | — | — | — | — | ✅ |
 | Manage drivers, leave, link users | ✅ | — | — | — | — | ✅ |
 | Manage saved locations | ✅ | — | — | — | — | ✅ |
-| Acknowledge assignment | — | — | — | — | own trips | — |
-| Record departure / arrival | ✅ | — | — | — | own trips (D13) | ✅ |
+| Acknowledge assignment | — | — | — | — | own trips (self-service on, D13) | — |
+| Record departure / arrival, no-shows | ✅ | — | — | — | own trips (self-service on, D13) | ✅ |
+| Correct a recorded time or no-show (reason) | ✅ | — | — | — | — | ✅ |
+| Switch driver self-service on or off (`movement.trips.execute`, audited) | ✅ | — | — | — | — | ✅ |
 | Movement reports | ✅ | — | — | — | — | ✅ |
 
 There is **no branch isolation** anywhere in this matrix (CONFIRMED R5). "Own" is ownership by user, not by branch.
@@ -1556,9 +1587,9 @@ Recipients called "managers" are resolved by `MovementNotifier` as active users 
 | Trip cancelled | active bookers, driver, request owners, managers (Revision 7) | `movement.trip.cancelled` |
 | Driver assigned / changed | new driver, previous driver; draft or scheduled trips (Revision 7) | `movement.trip.driver_changed` |
 | Request fulfilment dropped (Revision 7) | managers | `movement.request.fulfilment_dropped` |
-| Licence expiring in 30 days (optional scheduled command) | managers | `movement.driver.licence_expiring` |
 
-- Email or SMS is **out of scope** (no existing channel); DECISION REQUIRED D15.
+- Email or SMS is **out of scope**: in-app only (D15 Approved, Revision 16 item 11).
+- The licence-expiry notice is dropped (Revision 16 item 9): the Overview flags licences (D8).
 - Notification text uses `resources/lang/{ar,en}/movement.php`.
 
 ### 15.6 Audit
@@ -1609,7 +1640,7 @@ General conventions for every screen:
 | 11 | Join trip | all | Pick pickup/drop-off from allowed stops, pax, context | live seats for the chosen span | §11.4 | bottom-sheet style form |
 | 12 | Booking management | own: everyone; all: `bookings.manage` | Cancel own; confirm/reject/cancel (manager) | bookings by trip/status | reason on manager cancel | cards |
 | 13 | Merge | `trips.merge` | Candidates → preview → confirm with reason; revert | before/after stops, section loads, extra minutes, affected bookings | §12 | step wizard |
-| 14 | Driver workspace (optional) | `driver.workspace` | Acknowledge, view route, open in Google Maps, record departure/arrival (D13) | own upcoming trips and stops, pax counts per stop (no personal data unless D9) | only own trips | mobile-first |
+| 14 | Driver workspace (only while driver self-service is on; D13, Revision 16) | `driver.workspace` + linked driver | Acknowledge, view route, open in Google Maps, record departure/arrival and no-shows | own upcoming trips and stops; per stop each booking's booker name and passenger count (D9 for Phase 9); no passenger names, no contact notes | only own trips | mobile-first |
 | 15 | Reports | `reports.view` | Filter, CSV export | §17.2 | date range ≤ 1 year | tables scroll |
 
 **Calendar implementation (PROPOSED):**
@@ -2239,9 +2270,12 @@ flowchart LR
 ### Phase 9 — Operations and reporting (Revision 13: old Phases 10 + 11)
 - **Objective:** driver self-service, actual times, management insight and narrow integrations.
 - **Scope, operations (old Phase 10):** screen 14, acknowledgement, departure/arrival per stop (D13), manager execution controls, `in_progress`/`completed` transitions, optional `no_show`, the `completed` fulfilment derivation (moved from Phase 6), manager-created bookings (`source='manager'`, deferred from Phase 6 by Revision 10 item 8), and the §12.4 "no stop of the target has been executed" revert guard (Revision 13 item 5).
-- **Scope, reporting (old Phase 11):** §17.2 reports + CSV, reports-hub card and sidebar repoint, `AdminReportsService` sources (including the admin overview `trips` count, §17.1), Events "Request transport" link (D17), licence-expiry command (optional), redirects for old report URLs, remaining notifications.
-- **Sub-phases (Revision 13):** 9A execution backend (transitions, actual times, no-shows, `completed` fulfilment, manager-created bookings, the revert guard) → review stop → 9B driver workspace (screen 14), manager execution UI and their notifications → review stop → 9C reports, CSV, admin-report sources, Events link, licence-expiry command, remaining notifications. Reports come last because utilisation and no-show figures read the execution data.
-- **DB:** none (columns exist). **Decisions:** D3, D9, D13, D21 (operations); D15, D17 (reporting).
+- **Scope, reporting (old Phase 11):** §17.2 reports + CSV, reports-hub card and sidebar repoint, `AdminReportsService` sources (including the admin overview `trips` count, §17.1), redirects for old report URLs, remaining notifications. *(Events link deferred, D17; licence-expiry command dropped; three §17.2 rows deferred: Revision 16 item 10.)*
+- **Sub-phases (Revision 13, refined by Revision 16):**
+  - **9A execution backend:** the driver self-service setting (`movement_driver_self_service`, off by default, audited, changed with `movement.trips.execute`); `TripExecutionService` (acknowledge; record departure/arrival in UTC; `in_progress`/`completed`; no-shows after the pickup stop's departure; manager corrections with a reason, audited), every driver action checking the setting; the fulfilment refresh on completion; manager-created bookings (on-behalf and walk-in) in `BookingService` under the trip lock with the seat check; the revert guard; `TripPolicy::execute`/`acknowledge`, `BookingPolicy::createForOthers`; the schedule visibility rule (Revision 16 item 5). No UI, no notifications.
+  - → review stop → **9B:** driver workspace (screen 14; only while self-service is on), the manager execution panel (record and correct times, no-shows, on-behalf and walk-in bookings, booker names per stop), the switch for the setting, the Overview conflict for trips running past their planned arrival (Revision 16 item 6), driver links in notices, and the execution notifications (in-app only, D15).
+  - → review stop → **9C:** the five reports (Revision 16 item 10) with CSV, the reports-hub and sidebar repoint, the admin `trips` count, remaining notifications. Reports come last because utilisation and no-show figures read the execution data.
+- **DB:** none (columns exist; the setting uses the existing `settings` table). **Decisions:** D3, D9, D13, D21 (operations); D15 (reporting): all Approved (Revision 16). D17 deferred.
 - **Security:** drivers see only their own trips (Policy).
 - **Risks:** changed numbers in admin reports (documented).
 - **Acceptance:**
@@ -2265,7 +2299,7 @@ flowchart LR
 
 | Required | Optional / future |
 |---|---|
-| Phases 0–7; Phase 8 merging part; Phase 9 (execution, reports; driver workspace up to acknowledgement); Phase 10 | Phase 8 Maps part (D10), Phase 9 driver workspace beyond acknowledgement, passenger manifest (D9), email/SMS (D15), KPI module, request feedback ratings, FullCalendar (D16, declined), odometer/fuel/insurance tracking, recurring trips |
+| Phases 0–7; Phase 8 merging part; Phase 9 (execution, five reports; driver workspace behind the self-service setting, Revision 16); Phase 10 | Everything in the Deferred backlog (after §22): Phase 8 Maps part (D10), breakdown reassignment, Events link (D17), three §17.2 reports, passenger manifest, email/SMS, KPI module, request feedback ratings, odometer/fuel/insurance tracking, recurring trips. FullCalendar (D16) is declined, not deferred |
 
 ---
 
@@ -2316,6 +2350,8 @@ flowchart LR
 
 Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–8. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03), and Phase 7 (2026-12-06). Revision 13 (2026-12-06) merged the old Phases 8–12 into Phases 8–10; the notes and the "Blocks" column below use the new numbers (old 9 → 8, 10 and 11 → 9, 12 → 10).
 
+**Phase 9 decisions (2026-12-08, Revision 16):** D9 (Phase 9 part), D13 (runtime setting, off by default), D15 (in-app only) and D21 (keep counted) Approved. D17 open: the Events link is deferred out of Phase 9. 9A may start.
+
 **Phase 8 decisions, final status (2026-12-07):** D4 merge part Approved (Revision 14) and implemented: ±60 min and 2 km in `config('movement.merge')`. D10 "no key" for now: the Maps part (8C) is deferred, not dropped. Revisions 14 and 15 (exact revert times; the stored timing anchor) are implemented. Phase 8 is complete in code (2026-12-07).
 
 **Phase 7 decisions, final status (2026-12-06):** D16 Approved (Revision 12) and implemented: server-rendered day, week and month grids, no calendar library. D7 applies to every public Phase 7 view. Revision 12's answers and clarifications are implemented; weeks start on Sunday, Approved by the owner (Revision 13 item 1).
@@ -2345,18 +2381,39 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D6 | Vehicle size classes; vehicle home location | **Decision:** `size_class` ∈ `small`/`medium`/`large`; optional `home_location_id` on vehicles (FK `movement_locations`, nullOnDelete) | **Approved**: project owner, 2026-11-10 | Phase 3 |
 | D7 | May ordinary users see **individual** fleet identifiers (fleet number, plate) or per-vehicle status? | **Decision: no.** Ordinary users never see `fleet_number`, `plate_number`, per-vehicle status or any driver personal data; they see types, capacities and aggregate counts only (§13.2) | **Approved**: project owner, 2026-11-10 | Phase 3/7 |
 | D8 | Track licence number, category and expiry, and block expired licences? | **Decision:** track `licence_number` (nullable unique), `licence_category`, `licence_expires_on`. Phase 3 stores, displays and flags "expired / expiring within 30 days" in manager views; blocking assignment of expired licences is enforced in Phase 5 (§13.2) | **Approved**: project owner, 2026-11-10 | Phase 3 (tracking), Phase 5 (block) |
-| D9 | Passenger names / manifest per booking? | **Decision for Phase 6:** counts only, no names | **Approved for Phase 6**: project owner, 2026-12-01 (Revision 10). A manifest stays open for later (Phase 9 may revisit) | Phase 6 |
+| D9 | Passenger names / manifest per booking? | **Decision for Phase 6:** counts only, no names. **Phase 9:** the driver workspace shows each booking's booker name and passenger count per stop, only while driver self-service is on; the manager's execution panel shows booker names per stop; no individual passenger names anywhere; counts only everywhere else | **Approved for Phase 6**: project owner, 2026-12-01 (Revision 10). **Approved for Phase 9**: project owner, 2026-12-08 (Revision 16 item 3). A passenger manifest stays in the Deferred backlog | Phase 6, Phase 9 |
 | D10 | Approve Google Maps Platform billing and key ownership? | Start keyless (Phase 5); decide Phase 8's Maps part after 1–2 months. Clarified (Revision 6): Phase 5 uses no key, so D10 concerns the Phase 8 Maps part only. If the answer is "no key", the Maps part is deferred and Phase 8 ships without it (Revision 13) | **"No key" for now** (2026-12-06, Revision 14): 8C deferred, not dropped; manual entry stays. Reopened only by a new approval | Phase 8, Maps part only (8C) |
 | D11 | **Application-wide** soft deletes for `users` and `branches` (Audit T-01/T-02)? | Recommended as a separate, cross-cutting application change outside the Movement module | Open | **No Movement phase** (independent of D19) |
 | D12 | Can branch managers see requests originating from their branch (read-only)? Should the movement manager also be a requester? Who gets `movement.reports.view` (reports_viewer, executive_manager)? | **Decision:** `supervisor` sees own requests only at launch. `movement_manager` does **not** get `movement.requests.create`. `movement.reports.view` goes to `movement_manager`, `super_admin` and `executive_manager` (role key VERIFIED); `reports_viewer` gets none | **Approved**: project owner, 2026-11-10 | Phase 2 |
-| D13 | May drivers record departure/arrival (and no-shows) themselves? | Yes, own trips only, manager can correct | Open | Phase 9 |
+| D13 | May drivers record departure/arrival (and no-shows) themselves? | **Decision:** a runtime setting, driver self-service, **off by default**, switched by users with `movement.trips.execute` (audited) and stored in `settings` (`movement_driver_self_service`). On: linked drivers act on their own trips only. Off: managers record everything, driver routes refuse. Managers correct anything with a reason in both modes | **Approved**: project owner, 2026-12-08 (Revision 16 item 1) | Phase 9 |
 | D14 | Module route file `routes/movement.php` vs a block in `web.php` | **Decision:** a separate `routes/movement.php`, required from `routes/web.php` inside the existing auth group. Created in Phase 3 with the first module route (Revision 3) | **Approved**: project owner, 2026-11-10 | Phase 3 |
-| D15 | Email/SMS notifications? | In-app only at launch | Open | Phase 9 |
+| D15 | Email/SMS notifications? | **Decision:** in-app only | **Approved**: project owner, 2026-12-08 (Revision 16 item 11) | Phase 9 |
 | D16 | Interactive calendar library (drag & drop)? | **Decision:** no library; server-rendered day, week and month grids | **Approved**: project owner, 2026-12-06 (Revision 12) | Phase 7 |
-| D17 | Should an Events transport need create a Movement request automatically? | **No**: prefilled "Request transport" link only | Open | Phase 9 |
+| D17 | Should an Events transport need create a Movement request automatically? | **No**: prefilled "Request transport" link only | Open. The link is **deferred out of Phase 9** (Revision 16 item 8; Deferred backlog) | Deferred backlog |
 | D18 | Keep monthly-activity edit rights for movement roles? | Events owners to review; out of Movement scope | Open | — |
 | D19 | **Movement module** FK/deletion policy: `restrictOnDelete` for ownership FKs (requester, booker) vs `nullOnDelete` | **Decision:** ownership FKs `restrictOnDelete`; actor columns (`created_by`, `status_changed_by`, …) `nullOnDelete`; catalogue tables (vehicle types, vehicles, drivers, locations) soft-delete (§7.12) | **Approved**: project owner, 2026-11-10 | Phase 3 |
 | D20 | Booking and request limits: max passengers per join booking, one active join booking per user per trip, rate limit | **Request part decided:** `client_token` idempotency and limiter `movement-requests` (10 writes/min per user) on request create/update/submit/resubmit/cancel. **Booking part decided:** 10 passengers per join; one active join per user per trip; `movement-bookings` limiter, 10 writes/min per user, on join and cancel | **Approved**: request part 2026-11-11; booking part 2026-12-01 (Revision 10) | Phase 4 (requests), Phase 6 (bookings) |
-| D21 | No-show seats: keep counted for the whole span, or release them for later sections? | Keep counted (simple, safe); revisit with execution data | Open (new) | Phase 9 |
+| D21 | No-show seats: keep counted for the whole span, or release them for later sections? | **Decision:** keep counted for the whole span | **Approved**: project owner, 2026-12-08 (Revision 16 item 2) | Phase 9 |
 | D22 | Paired trips: should the driver wait with the vehicle by default (`driver_waits_between`)? | **Decision:** yes. `driver_waits_between` defaults to the pair's `vehicle_waits_between`; the manager can change it per pair (§13.7) | **Approved**: project owner, 2026-11-18 | Phase 5 |
 | D23 | Legacy redirects (old B URLs → `movement.requests.index`, plus any later legacy redirects): keep them until old `in_app_notifications` rows that link to legacy URLs are purged, or remove them on a fixed date? | None yet: needs a count of notifications that still link to legacy URLs (Revision 5a) | Open (new) | Phase 10 |
+
+---
+
+## 23. Deferred backlog (Revision 16 item 12)
+
+Every item deferred so far that has no phase. **None of them is part of Phase 10** or of any phase until the owner assigns it; each returns only through a new revision.
+
+| Item | Plan reference | Why deferred | Waits on |
+|---|---|---|---|
+| Google Maps Platform part (8C): Routes API running times, Places Autocomplete, `RouteEstimator`, the `movement.maps.platform_enabled` flag | §9.1–9.3, Phase 8 | No billing key approved; manual running times work | D10 (currently "no key") |
+| Breakdown reassignment: changing the vehicle (or driver) of an `in_progress` trip with a reason | §13.6 "Vehicle reassigned" row | In-progress trips stay non-editable; needs its own locking, audit and notice design | A new owner decision (no D-number yet) |
+| Events "Request transport" link and `MovementRequest::forContext()` | §17.1 | Touches Events code; not needed for Movement operations | D17 |
+| Reports: requests by status; maintenance/unavailability; merged trips | §17.2 | Phase 9 builds the five core reports first (Revision 16 item 10) | An owner request to schedule them (no D-number) |
+| Passenger manifest (`movement_booking_passengers`, individual passenger names) | §7.10, D9 | Counts and booker names cover Phase 9 | D9 (manifest part) |
+| Email or SMS notifications | §15.5 | No existing channel; in-app only | D15 (Approved in-app only; reopening needs a new decision) |
+| Releasing no-show seats for later sections | §11.1, §13.6 | Keep counted for now | D21 (revisit with execution data) |
+| Main dashboard "upcoming trips I booked" card | §17.1 | Optional | An owner request (no D-number) |
+| `movement` KPI module | §17.1 | Needs about 3 months of real data | An owner request (no D-number) |
+| Request feedback ratings; odometer, fuel and insurance tracking; recurring trips | §19 "Required vs optional" | Optional scope; risk of scope creep (§20) | An owner request (no D-number) |
+| Application-wide soft deletes for `users` and `branches` | D11 | Cross-cutting, outside the Movement module | D11 |
+| Monthly-activity edit rights for movement roles | §17.1, D18 | Events-owned | D18 (Events owners) |
