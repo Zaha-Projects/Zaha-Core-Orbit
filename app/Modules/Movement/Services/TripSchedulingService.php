@@ -352,14 +352,15 @@ class TripSchedulingService
                 }
             }
             $unpublished = [];
-            $trip->update(['vehicle_id' => $vehicleId, 'driver_id' => $driverId, 'seat_capacity' => $seats]);
+            // Revision 16 item 13: an acknowledgement belongs to the driver who gave it.
+            $trip->update(['vehicle_id' => $vehicleId, 'driver_id' => $driverId, 'seat_capacity' => $seats] + ($driverChanged ? ['driver_acknowledged_at' => null] : []));
 
             // §13.7: a resource that waits between paired legs must be the same on both legs.
             if ($pair && $trip->vehicle_waits_between && $vehicleChanged) {
                 $pair->update(['vehicle_id' => $vehicleId]);
             }
             if ($pair && $trip->driver_waits_between && $driverChanged) {
-                $pair->update(['driver_id' => $driverId]);
+                $pair->update(['driver_id' => $driverId] + ((int) $pair->driver_id !== (int) $driverId ? ['driver_acknowledged_at' => null] : []));
             }
 
             foreach (array_filter([$trip, $pair]) as $leg) {

@@ -13,7 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  * scheduled → published, published → scheduled, published → cancelled (Phase 6). A published trip also drops to
  * draft when its vehicle or driver is removed; that is a side effect of assignment, not a manual transition (§15.3).
  * Merging (Phase 8A, §12.3–12.4): scheduled/published → merged, and merged → draft when the merge is reverted.
- * Execution (Phase 9) extends TRANSITIONS in its phase.
+ * Execution (Phase 9A, Revision 16): scheduled/published → in_progress when the first departure is recorded, and
+ * in_progress → completed when the arrival at the last stop is recorded (TripExecutionService only).
  */
 class Trip extends Model
 {
@@ -30,13 +31,23 @@ class Trip extends Model
     public const ANCHOR_ARRIVE_BY = 'arrive_by';
     public const ANCHOR_LATEST = 'latest';
 
-    /** Manual transitions of Phases 5–6 (Revisions 6 and 10) and merging (Phase 8A). */
+    /** Manual transitions of Phases 5–6 (Revisions 6 and 10), merging (Phase 8A) and execution (Phase 9A). */
     public const TRANSITIONS = [
         self::STATUS_DRAFT => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED],
-        self::STATUS_SCHEDULED => [self::STATUS_DRAFT, self::STATUS_PUBLISHED, self::STATUS_CANCELLED, self::STATUS_MERGED],
-        self::STATUS_PUBLISHED => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED, self::STATUS_MERGED],
+        self::STATUS_SCHEDULED => [self::STATUS_DRAFT, self::STATUS_PUBLISHED, self::STATUS_CANCELLED, self::STATUS_MERGED, self::STATUS_IN_PROGRESS],
+        self::STATUS_PUBLISHED => [self::STATUS_SCHEDULED, self::STATUS_CANCELLED, self::STATUS_MERGED, self::STATUS_IN_PROGRESS],
+        self::STATUS_IN_PROGRESS => [self::STATUS_COMPLETED],
         self::STATUS_MERGED => [self::STATUS_DRAFT],
     ];
+
+    /** Trips a driver may acknowledge, and that the first recorded departure starts (§15.3). */
+    public const STARTABLE_STATUSES = [self::STATUS_SCHEDULED, self::STATUS_PUBLISHED];
+
+    /** Trips whose no-shows may be recorded or corrected (§13.6, Revision 16 item 13). */
+    public const EXECUTED_STATUSES = [self::STATUS_IN_PROGRESS, self::STATUS_COMPLETED];
+
+    /** Shown on the schedule and the public trip page to every active user (§14.1, Revision 16 item 5). */
+    public const PUBLIC_STATUSES = [self::STATUS_PUBLISHED, self::STATUS_IN_PROGRESS];
 
     /** Trips that can be merged, as target or source (§12.3). */
     public const MERGEABLE_STATUSES = [self::STATUS_SCHEDULED, self::STATUS_PUBLISHED];

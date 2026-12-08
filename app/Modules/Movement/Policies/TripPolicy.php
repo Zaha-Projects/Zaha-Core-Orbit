@@ -4,8 +4,10 @@ namespace App\Modules\Movement\Policies;
 
 use App\Models\User;
 use App\Modules\Movement\Models\Booking;
+use App\Modules\Movement\Models\Driver;
 use App\Modules\Movement\Models\Trip;
 use App\Modules\Movement\Support\MovementPermission;
+use App\Modules\Movement\Support\MovementSettings;
 
 /**
  * §14.3 planning, assignment, scheduling and cancellation rows (Revision 6). Permission-based only, active users
@@ -14,7 +16,9 @@ use App\Modules\Movement\Support\MovementPermission;
  *   allows_join switch (Revision 10);
  * - trips.publish: schedule and unschedule, publish and unpublish (Phase 6A, Revision 10);
  * - trips.cancel: cancel;
- * - trips.merge: the merge screen, preview, merge and revert (Phase 8B, screen 13, §12).
+ * - trips.merge: the merge screen, preview, merge and revert (Phase 8B, screen 13, §12);
+ * - trips.execute: record and correct execution on any trip, and switch driver self-service (Phase 9A, Revision 16);
+ * - the trip's own driver: acknowledge and record execution, only while driver self-service is on (D13, drives()).
  * Joining is BookingPolicy / authenticated-only (§14.1). The public trip page is viewPublic() (Revision 11 item 2).
  */
 class TripPolicy
@@ -35,8 +39,9 @@ class TripPolicy
     }
 
     /**
-     * Public trip page (screen 10). Published trips: every active user (§14.1). Other trips: users with a booking on it
-     * (any status; request bookings are booked for the requester), and users who may open the planner (Revision 11 item 2).
+     * Public trip page (screen 10). Published and in-progress trips: every active user (§14.1, Revision 16 item 5).
+     * Other trips, completed ones included: users with a booking on it (any status; request bookings are booked for the
+     * requester), and users who may open the planner (Revision 11 item 2).
      */
     public function viewPublic(User $user, Trip $trip): bool
     {
@@ -44,7 +49,7 @@ class TripPolicy
             return false;
         }
 
-        return $trip->status === Trip::STATUS_PUBLISHED
+        return in_array($trip->status, Trip::PUBLIC_STATUSES, true)
             || $this->viewAny($user)
             || Booking::query()->where('movement_trip_id', $trip->id)->where('booked_by_user_id', $user->id)->exists();
     }
@@ -89,5 +94,43 @@ class TripPolicy
     public function merge(User $user, Trip $trip): bool
     {
         return $this->allows($user, MovementPermission::TRIPS_MERGE);
+    }
+
+    /** Record execution on any trip, and correct recorded times and no-shows with a reason (§14.1, Revision 16). */
+    public function manageExecution(User $user): bool
+    {
+        return $this->allows($user, MovementPermission::TRIPS_EXECUTE);
+    }
+
+    /** Record departures, arrivals and no-shows on this trip: a manager, or its own driver while self-service is on. */
+    public function execute(User $user, Trip $trip): bool
+    {
+        return $this->manageExecution($user) || $this->drives($user, $trip);
+    }
+
+    /** Acknowledge the assignment (§14.3): the trip's own driver only, while self-service is on. */
+    public function acknowledge(User $user, Trip $trip): bool
+    {
+        return $this->drives($user, $trip);
+    }
+
+    /** Switch driver self-service on or off (D13, Revision 16 item 1). */
+    public function manageDriverSelfService(User $user): bool
+    {
+        return $this->allows($user, MovementPermission::TRIPS_EXECUTE);
+    }
+
+    /**
+     * The user is this trip's driver and may act as one (D13, §13.3): driver self-service is on, the user is active and
+     * holds movement.driver.workspace, and the trip's driver is an active, not deleted driver record linked to this user.
+     * A driver without an account can never pass. Not subject to Gate::before: services call it directly.
+     */
+    public function drives(User $user, Trip $trip): bool
+    {
+        if (! $trip->driver_id || ! MovementSettings::driverSelfService() || ! $this->allows($user, MovementPermission::DRIVER_WORKSPACE)) {
+            return false;
+        }
+
+        return Driver::query()->whereKey($trip->driver_id)->where('user_id', $user->id)->where('employment_status', Driver::STATUS_ACTIVE)->exists();
     }
 }

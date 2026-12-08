@@ -1,13 +1,17 @@
 <?php
 
 /*
- * Child process for MovementBookingConcurrencyTest (plan §11.5–11.7, Phase 6A) and MovementTripMergeConcurrencyTest
- * (§12.3, Phase 8A). Boots the application against the
+ * Child process for MovementBookingConcurrencyTest (plan §11.5–11.7, Phase 6A), MovementTripMergeConcurrencyTest
+ * (§12.3, Phase 8A) and MovementTripExecutionConcurrencyTest (§15.3, Phase 9A). Boots the application against the
  * same disposable MySQL database as the test, waits for a shared start instant so every worker acts at once, runs
  * one BookingService / TripSchedulingService operation and prints one JSON line with the outcome.
  *
  * Usage: php tests/Support/movement-booking-worker.php '<json>'
- *   {"op": "join|confirm|reduce|allocate|allocate_hold|merge", "start_at": <unix float>, "mode": "auto_confirm|manager_approval", ...op args}
+ *   {"op": "join|confirm|reduce|allocate|allocate_hold|merge|merge_hold|start|start_hold|complete|manager_book|seats|assign_driver|no_show",
+ *    "start_at": <unix float>, "mode": "auto_confirm|manager_approval", ...op args}
+ * Execution (9A): "start" records the departure from the first stop and "complete" the arrival at the last stop, now, as
+ * "user"; "start_hold" starts inside an outer transaction like "allocate_hold". "manager_book" adds a walk-in of "pax"
+ * from stop 1 to the last stop; "seats" and "assign_driver" are planner edits; "no_show" marks "booking".
  * "merge" previews and merges "sources" into "trip" as a manager would; when a join lands between its preview and its
  * merge (the "trip changed" refusal) it previews again, up to 10 times. "merge_hold" previews, then merges inside an
  * outer transaction like "allocate_hold": it creates "signal" while its locks are held, holds them "hold_ms", commits.
@@ -23,6 +27,7 @@ use App\Modules\Movement\Models\MovementRequestLeg;
 use App\Modules\Movement\Models\Trip;
 use App\Modules\Movement\Models\TripStop;
 use App\Modules\Movement\Services\BookingService;
+use App\Modules\Movement\Services\TripExecutionService;
 use App\Modules\Movement\Services\TripMergeService;
 use App\Modules\Movement\Services\TripSchedulingService;
 use App\Modules\Movement\Exceptions\IllegalMovementTransition;
@@ -62,6 +67,11 @@ $allocate = fn () => app(TripSchedulingService::class)->allocateRequestLeg(
 );
 $committedAt = null;
 $attempts = null;
+$start = function () use ($args) {
+    $trip = Trip::query()->findOrFail($args['trip']);
+
+    return app(TripExecutionService::class)->recordDeparture($trip, $trip->stops()->get()->first(), User::query()->findOrFail($args['user']));
+};
 $merge = function () use ($args, &$attempts) {
     $merges = app(TripMergeService::class);
     $actor = User::query()->findOrFail($args['user']);
@@ -111,6 +121,39 @@ try {
 
             return $merged;
         })(),
+        'start' => $start(),
+        'complete' => (function () use ($args) {
+            $trip = Trip::query()->findOrFail($args['trip']);
+
+            return app(TripExecutionService::class)->recordArrival($trip, $trip->stops()->get()->last(), User::query()->findOrFail($args['user']));
+        })(),
+        'start_hold' => (function () use ($start, $args, &$committedAt) {
+            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            DB::beginTransaction();
+            $trip = $start(); // the leg and trip locks stay held
+            touch($args['signal']);
+            usleep(1000 * (int) $args['hold_ms']);
+            $committedAt = microtime(true);
+            DB::commit();
+
+            return $trip;
+        })(),
+        'manager_book' => (function () use ($args) {
+            $trip = Trip::query()->findOrFail($args['trip']);
+            $stops = $trip->stops()->get();
+
+            return app(BookingService::class)->createForOthers($trip, User::query()->findOrFail($args['user']), [
+                'walk_in' => true, 'notes' => 'Race walk-in', 'passenger_count' => (int) $args['pax'],
+                'pickup_stop_id' => $stops->first()->id, 'dropoff_stop_id' => $stops->last()->id,
+            ]);
+        })(),
+        'seats' => app(TripSchedulingService::class)->setSeatCapacity(Trip::query()->findOrFail($args['trip']), User::query()->findOrFail($args['user']), (int) $args['seats']),
+        'assign_driver' => (function () use ($args) {
+            $trip = Trip::query()->findOrFail($args['trip']);
+
+            return app(TripSchedulingService::class)->assign($trip, User::query()->findOrFail($args['user']), $trip->vehicle_id, (int) $args['driver']);
+        })(),
+        'no_show' => app(TripExecutionService::class)->recordNoShow(Booking::query()->findOrFail($args['booking']), User::query()->findOrFail($args['user'])),
         'allocate_hold' => (function () use ($allocate, $args, &$committedAt) {
             DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'); // as MovementTransaction does at top level
             DB::beginTransaction();
@@ -127,6 +170,6 @@ try {
 } catch (Throwable $e) {
     $outcome = ['ok' => false, 'class' => get_class($e), 'error' => $e->getMessage()];
 }
-$timing = isset($args['wait_for']) || in_array($args['op'], ['allocate_hold', 'merge_hold'], true) ? ['started_at' => $startedAt, 'finished_at' => microtime(true), 'committed_at' => $committedAt] : [];
+$timing = isset($args['wait_for']) || in_array($args['op'], ['allocate_hold', 'merge_hold', 'start_hold'], true) ? ['started_at' => $startedAt, 'finished_at' => microtime(true), 'committed_at' => $committedAt] : [];
 $extra = $args['op'] === 'merge' ? ['attempts' => $attempts, 'started_at' => $startedAt, 'finished_at' => microtime(true)] : [];
 echo json_encode($outcome + $timing + $extra + ['late' => $late]), "\n";

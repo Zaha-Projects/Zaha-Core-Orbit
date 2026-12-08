@@ -63,7 +63,7 @@ class ScheduleController extends Controller
         $view = $filters['view'] ?? 'list';
         [$rangeStart, $rangeEnd, $days, $anchor] = $this->range($view, $filters);
 
-        $trips = $this->query($user->id, $planner ? ($filters['status'] ?? null) : null, $filters, $rangeStart, $rangeEnd)
+        $trips = $this->query($user->id, $planner, $planner ? ($filters['status'] ?? null) : null, $filters, $rangeStart, $rangeEnd)
             ->with(['stops', 'vehicle.vehicleType', 'countingBookings'])
             ->orderBy('planned_departure_at')
             ->limit(self::MAX_TRIPS + 1)
@@ -136,8 +136,12 @@ class ScheduleController extends Controller
 
     // ------------------------------------------------------------------ query
 
-    /** Visible trips overlapping [start, end), with the database-side filters. */
-    private function query(int $userId, ?string $status, array $filters, CarbonImmutable $start, CarbonImmutable $end)
+    /**
+     * Visible trips overlapping [start, end), with the database-side filters. Default visibility (Revision 16 item 5):
+     * published and in-progress trips for everyone; draft, scheduled and completed trips for their bookers; completed
+     * trips also for planners.
+     */
+    private function query(int $userId, bool $planner, ?string $status, array $filters, CarbonImmutable $start, CarbonImmutable $end)
     {
         $query = Trip::query()
             ->whereNotNull('planned_departure_at')
@@ -150,9 +154,10 @@ class ScheduleController extends Controller
         } elseif ($status !== null) {
             $query->where('status', $status);
         } else {
-            $query->where(fn ($q) => $q->where('status', Trip::STATUS_PUBLISHED)
-                ->orWhere(fn ($own) => $own->whereIn('status', [Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED])
-                    ->whereHas('bookings', fn ($b) => $b->where('booked_by_user_id', $userId))));
+            $query->where(fn ($q) => $q->whereIn('status', Trip::PUBLIC_STATUSES)
+                ->orWhere(fn ($own) => $own->whereIn('status', [Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED, Trip::STATUS_COMPLETED])
+                    ->whereHas('bookings', fn ($b) => $b->where('booked_by_user_id', $userId)))
+                ->when($planner, fn ($q) => $q->orWhere('status', Trip::STATUS_COMPLETED)));
         }
 
         foreach (['from_location_id' => 'allows_pickup', 'to_location_id' => 'allows_drop_off', 'via_location_id' => null] as $field => $flag) {

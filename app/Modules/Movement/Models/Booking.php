@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * A reservation of seats on a ride span (plan §7.10, §15.4). Bookings are never deleted (§7.12).
- * Phase 5 creates only request bookings: source 'request', status 'confirmed', through
- * TripSchedulingService::allocateRequestLeg(). Join and manager bookings arrive in Phase 6.
+ * Sources: 'request' (TripSchedulingService::allocateRequestLeg, Phase 5), 'join' (BookingService::join, Phase 6) and
+ * 'manager' (BookingService::createForOthers, Phase 9A: on behalf of a user, or a walk-in booked by the manager).
+ * notes on a manager booking is the contact note, shown to managers only (Revision 16 item 7).
  * active_join_key is a database-generated column and is never written by the application.
  */
 class Booking extends Model

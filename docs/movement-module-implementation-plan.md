@@ -2268,6 +2268,7 @@ flowchart LR
   7. **Rollback:** code first. The anchor migration's `down()` refuses once any trip has been timed after the deploy, and the merges migration's once any merge exists: after that, fix forward. Merges already made stay reversible through the application (§12.4).
 
 ### Phase 9 — Operations and reporting (Revision 13: old Phases 10 + 11)
+- **Status: 9A COMPLETE in code (2026-12-08), not yet deployed; 9B and 9C not started.** Revision 16 `3698970`. 9A: light checks plus the approved execution concurrency runs (`tests/Feature/MovementTripExecutionTest.php`, `MovementTripExecutionConcurrencyTest.php`).
 - **Objective:** driver self-service, actual times, management insight and narrow integrations.
 - **Scope, operations (old Phase 10):** screen 14, acknowledgement, departure/arrival per stop (D13), manager execution controls, `in_progress`/`completed` transitions, optional `no_show`, the `completed` fulfilment derivation (moved from Phase 6), manager-created bookings (`source='manager'`, deferred from Phase 6 by Revision 10 item 8), and the §12.4 "no stop of the target has been executed" revert guard (Revision 13 item 5).
 - **Scope, reporting (old Phase 11):** §17.2 reports + CSV, reports-hub card and sidebar repoint, `AdminReportsService` sources (including the admin overview `trips` count, §17.1), redirects for old report URLs, remaining notifications. *(Events link deferred, D17; licence-expiry command dropped; three §17.2 rows deferred: Revision 16 item 10.)*

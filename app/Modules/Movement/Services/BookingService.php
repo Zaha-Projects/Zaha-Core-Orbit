@@ -25,8 +25,9 @@ use Illuminate\Database\QueryException;
  * - "one active join per user per trip" is checked under the trip lock, with the unique active_join_key column as the
  *   database backstop; a repeated client_token returns the existing booking (§11.7).
  *
- * Only join bookings are cancelled here; request bookings are released through TripSchedulingService::deallocate()
- * (they change fulfilment) or by cancelling the request. Manager-created bookings are Phase 9 (Revision 10 item 8; Revision 13 numbering).
+ * Join bookings, and manager-created bookings (by a manager), are cancelled here; request bookings are released through
+ * TripSchedulingService::deallocate() (they change fulfilment) or by cancelling the request. Manager-created bookings
+ * (on behalf of a user, or walk-ins) are createForOthers() (Phase 9A, Revision 16 items 7 and 13).
  * Authorization is done by the caller (BookingPolicy, MovementRequestPolicy). Notifications (6B, §15.5, Revisions
  * 10–11) are written inside the same transaction, so a refused operation sends nothing.
  */
@@ -103,6 +104,75 @@ class BookingService
         }
     }
 
+    /**
+     * A manager-created booking (§7.10 source 'manager', §14.1; Revision 16 items 7 and 13), always confirmed:
+     * - on behalf of a user: $data['booked_by_user_id'], an active user, becomes the booker;
+     * - a walk-in: $data['walk_in'] true, the manager is the booker and $data['notes'] (the contact note) is required.
+     * Also pickup_stop_id, dropoff_stop_id, passenger_count, optional notes and contact_phone. The contact note is shown
+     * to managers only. Allowed on draft, scheduled or published trips with seats set, under the trip lock with the
+     * section seat check (§11.4); joining switches and the booking close time do not apply. The caller authorizes
+     * (BookingPolicy::createForOthers). decided_by/decided_at record the manager who created it.
+     */
+    public function createForOthers(Trip $trip, User $manager, array $data, ?string $clientToken = null): Booking
+    {
+        if ($clientToken && ($existing = $this->byManagerToken($manager, $clientToken))) {
+            return $existing; // a repeated submission (§11.7)
+        }
+
+        $walkIn = (bool) ($data['walk_in'] ?? false);
+        $notes = trim((string) ($data['notes'] ?? ''));
+        if ($walkIn && $notes === '') {
+            throw new IllegalMovementTransition(__('movement.bookings.errors.walk_in_note_required'));
+        }
+        $booker = $walkIn ? $manager : User::query()->find((int) ($data['booked_by_user_id'] ?? 0));
+        if (! $booker || $booker->status !== 'active') {
+            throw new IllegalMovementTransition(__('movement.bookings.errors.booker_inactive'));
+        }
+        $pax = (int) ($data['passenger_count'] ?? 0);
+        if ($pax < 1) {
+            throw new IllegalMovementTransition(__('movement.bookings.errors.pax_min'));
+        }
+
+        try {
+            return MovementTransaction::run(function () use ($trip, $manager, $data, $clientToken, $walkIn, $notes, $booker, $pax) {
+                $trip = $this->lockTrip($trip->id);
+                if ($clientToken && ($existing = $this->byManagerToken($manager, $clientToken))) {
+                    return $existing;
+                }
+                if (! in_array($trip->status, Trip::ALLOCATABLE_STATUSES, true) || $trip->seat_capacity === null) {
+                    throw new IllegalMovementTransition(__('movement.bookings.errors.not_manager_bookable'));
+                }
+                [$pickup, $dropoff] = $this->assertSpan($trip, (int) ($data['pickup_stop_id'] ?? 0), (int) ($data['dropoff_stop_id'] ?? 0));
+                $this->assertSeats($trip, $pickup, $dropoff, $pax);
+
+                $booking = Booking::create([
+                    'movement_trip_id' => $trip->id,
+                    'source' => Booking::SOURCE_MANAGER,
+                    'booked_by_user_id' => $booker->id,
+                    'branch_id' => $booker->branch_id, // metadata only (R5)
+                    'pickup_stop_id' => $pickup->id,
+                    'dropoff_stop_id' => $dropoff->id,
+                    'passenger_count' => $pax,
+                    'contact_phone' => $data['contact_phone'] ?? null,
+                    'notes' => $notes === '' ? null : $notes,
+                    'status' => Booking::STATUS_CONFIRMED,
+                    'client_token' => $clientToken,
+                    'decided_by' => $manager->id,
+                    'decided_at' => now(),
+                ]);
+                // The contact note stays out of the audit row: it is shown to managers only (Revision 16 item 7).
+                MovementAudit::record('booking.created_by_manager', $booking, null, $booking->only(['movement_trip_id', 'booked_by_user_id', 'pickup_stop_id', 'dropoff_stop_id', 'passenger_count', 'status']) + ['walk_in' => $walkIn], $manager->id);
+
+                return $booking;
+            });
+        } catch (QueryException $e) {
+            if ($clientToken && $this->isUniqueViolation($e) && ($existing = $this->byManagerToken($manager, $clientToken))) {
+                return $existing;
+            }
+            throw $e;
+        }
+    }
+
     /** pending → confirmed (manager_approval mode, §15.4): capacity is re-checked under the trip lock; on failure it stays pending. */
     public function confirm(Booking $booking, User $manager): Booking
     {
@@ -148,7 +218,7 @@ class BookingService
     }
 
     /**
-     * Cancel a pending or confirmed join booking (§15.4). The booker may cancel only before booking closes; a manager
+     * Cancel a pending or confirmed join booking (§15.4), or, as manager only, a manager-created booking (Revision 16). The booker may cancel only before booking closes; a manager
      * ($asManager, checked by the caller through BookingPolicy) may cancel any time before the trip ends, with a reason.
      * Works while joining is disabled (Revision 10 item 6).
      */
@@ -161,7 +231,7 @@ class BookingService
 
         return MovementTransaction::run(function () use ($booking, $actor, $asManager, $reason) {
             [$booking, $trip] = $this->lockBooking($booking);
-            if ($booking->source !== Booking::SOURCE_JOIN) {
+            if ($booking->source !== Booking::SOURCE_JOIN && ! ($asManager && $booking->source === Booking::SOURCE_MANAGER)) {
                 throw new IllegalMovementTransition(__('movement.bookings.errors.not_join_booking'));
             }
             if (! in_array($booking->status, Booking::ACTIVE_STATUSES, true)) {
@@ -353,6 +423,11 @@ class BookingService
         if ($available < $pax) {
             throw new IllegalMovementTransition(__('movement.trips.errors.no_seats', ['available' => max(0, $available)]));
         }
+    }
+
+    private function byManagerToken(User $manager, string $token): ?Booking
+    {
+        return Booking::query()->where('client_token', $token)->where('source', Booking::SOURCE_MANAGER)->where('decided_by', $manager->id)->first();
     }
 
     private function byToken(User $user, string $token): ?Booking

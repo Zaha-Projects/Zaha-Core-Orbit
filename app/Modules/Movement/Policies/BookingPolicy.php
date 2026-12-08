@@ -52,6 +52,12 @@ class BookingPolicy
         return $user->status === 'active' && $this->owns($user, $booking);
     }
 
+    /** A manager-created booking: on behalf of a user, or a walk-in with the manager as booker (§7.10, Revision 16 item 7). */
+    public function createForOthers(User $user, Trip $trip): bool
+    {
+        return $this->manage($user);
+    }
+
     /** Confirm or reject a pending booking (manager_approval mode, D5). */
     public function decide(User $user, Booking $booking): bool
     {

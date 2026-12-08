@@ -362,9 +362,15 @@ class TripMergeService
             if ($merge->isReverted() || $source->status !== Trip::STATUS_MERGED || (int) $source->merged_into_trip_id !== (int) $target->id) {
                 throw new IllegalMovementTransition(__('movement.merge.errors.already_reverted'));
             }
-            // §12.4: while the target is scheduled or published. Execution (Phase 9) adds "no stop executed".
+            // §12.4: while the target is scheduled or published, and no stop of the target has been executed (Phase 9A;
+            // defensive, since a trip with a recorded time is already in progress or completed).
             if (! in_array($target->status, Trip::MERGEABLE_STATUSES, true)) {
                 throw new IllegalMovementTransition(__('movement.merge.errors.revert_target_status'));
+            }
+            $executed = $target->actual_departure_at !== null || TripStop::query()->where('movement_trip_id', $target->id)
+                ->where(fn ($q) => $q->whereNotNull('actual_arrival_at')->orWhereNotNull('actual_departure_at'))->exists();
+            if ($executed) {
+                throw new IllegalMovementTransition(__('movement.merge.errors.revert_target_executed'));
             }
 
             $movedBack = [];
@@ -412,7 +418,7 @@ class TripMergeService
 
             $sourceDriverId = $source->driver_id;
             $source->update([
-                'status' => Trip::STATUS_DRAFT, 'merged_into_trip_id' => null, 'vehicle_id' => null, 'driver_id' => null,
+                'status' => Trip::STATUS_DRAFT, 'merged_into_trip_id' => null, 'vehicle_id' => null, 'driver_id' => null, 'driver_acknowledged_at' => null,
                 'booking_closes_at' => null, 'booking_closes_manually' => false,
             ]);
 

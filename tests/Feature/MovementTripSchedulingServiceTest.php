@@ -535,11 +535,12 @@ class MovementTripSchedulingServiceTest extends TestCase
         $this->refused(fn () => $this->trips()->addStop($draft, $this->actor(), ['name' => 'C']), __('movement.trips.errors.not_editable'));
 
         // Phase 6 (Revision 10) adds scheduled ⇄ published and published → cancelled; Phase 8A adds merging
-        // (scheduled/published → merged, merged → draft on revert). Execution comes in Phase 9.
+        // (scheduled/published → merged, merged → draft on revert); Phase 9A adds execution (Revision 16).
         $this->assertSame([
             Trip::STATUS_DRAFT => [Trip::STATUS_SCHEDULED, Trip::STATUS_CANCELLED],
-            Trip::STATUS_SCHEDULED => [Trip::STATUS_DRAFT, Trip::STATUS_PUBLISHED, Trip::STATUS_CANCELLED, Trip::STATUS_MERGED],
-            Trip::STATUS_PUBLISHED => [Trip::STATUS_SCHEDULED, Trip::STATUS_CANCELLED, Trip::STATUS_MERGED],
+            Trip::STATUS_SCHEDULED => [Trip::STATUS_DRAFT, Trip::STATUS_PUBLISHED, Trip::STATUS_CANCELLED, Trip::STATUS_MERGED, Trip::STATUS_IN_PROGRESS],
+            Trip::STATUS_PUBLISHED => [Trip::STATUS_SCHEDULED, Trip::STATUS_CANCELLED, Trip::STATUS_MERGED, Trip::STATUS_IN_PROGRESS],
+            Trip::STATUS_IN_PROGRESS => [Trip::STATUS_COMPLETED],
             Trip::STATUS_MERGED => [Trip::STATUS_DRAFT],
         ], Trip::TRANSITIONS);
     }
@@ -616,7 +617,7 @@ class MovementTripSchedulingServiceTest extends TestCase
         $leg = $this->approvedLeg(10, '2030-01-15 12:00');
         $trip = $this->tripWithStops(['A', 'B'], 10);
         $booking = $this->allocate($leg, $trip, 1, 2, 10);
-        Trip::query()->whereKey($trip->id)->update(['status' => Trip::STATUS_IN_PROGRESS]); // execution arrives in Phase 9
+        Trip::query()->whereKey($trip->id)->update(['status' => Trip::STATUS_IN_PROGRESS]); // shortcut; TripExecutionService has its own tests
 
         $this->refused(fn () => app(MovementRequestWorkflow::class)->cancel($this->fulfilment($leg), $this->actor(), 'Too late'), __('movement.requests.errors.serving_trip_in_progress'));
         $this->assertSame(MovementRequest::STATUS_APPROVED, $this->fulfilment($leg)->status);
