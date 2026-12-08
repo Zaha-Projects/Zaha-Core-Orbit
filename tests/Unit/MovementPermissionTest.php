@@ -25,6 +25,7 @@ class MovementPermissionTest extends TestCase
         'movement.locations.manage',
         'movement.reports.view',
         'movement.driver.workspace',
+        'movement.settings.manage', // Revision 17 item 1
     ];
 
     public function test_constants_match_plan_section_14_1_exactly(): void
@@ -37,7 +38,7 @@ class MovementPermissionTest extends TestCase
         $all = MovementPermission::all();
         $constants = array_values((new ReflectionClass(MovementPermission::class))->getConstants());
 
-        $this->assertCount(15, $all);
+        $this->assertCount(16, $all); // movement.settings.manage: Revision 17 item 1
         $this->assertSame($all, array_values(array_unique($all)));
         $this->assertEqualsCanonicalizing($constants, $all);
 

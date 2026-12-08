@@ -42,6 +42,9 @@ if (! filter_var(env('MOVEMENT_DISPOSABLE_DB', false), FILTER_VALIDATE_BOOLEAN))
     fwrite(STDERR, "Refusing to run: MOVEMENT_DISPOSABLE_DB is not true.\n");
     exit(2);
 }
+// Without an .env the worker's cache store is the file store, which outlives the tests of a full run: drop any
+// permission cache written against an earlier test's database, so roles and permissions load from this one.
+app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 config(['movement.booking.mode' => $args['mode'] ?? 'auto_confirm']);
 
 $late = microtime(true) > (float) ($args['start_at'] ?? 0); // booted after the start instant: not a real race
