@@ -350,6 +350,19 @@
 >    - *D7:* viewers without `movement.vehicles.manage` see vehicles as "type #n"; viewers who cannot view drivers see "Driver #n"; for them the vehicle and driver filters are not offered (and refused). Reports never read booking notes, so the walk-in contact note never appears.
 > 3. **No "remaining notifications" were left for 9C:** the only Phase 9 notices are trip started and trip completed (9B, §15.3).
 > 4. **Sidebar link (§17.1 row "Reports hub … and sidebar"):** the link is a "Reports" item in the Movement navigation group (`movement-navigation.blade.php`), gated by `movement.reports.view`, not an item in `layouts/app.blade.php`. The reports-hub card shows only to holders of `movement.reports.view`.
+>
+> **Revision 19 (2026-12-08), owner-approved, recorded after Phase 9 and before Phase 10** (answers to the Phase 9 report; plan only). Context from the owner: nothing from the Movement module or the legacy transport features has been used in production; there are no legacy notifications, no users relying on the legacy roles and no legacy data to keep.
+> 1. **D24: the §17.2 branch/context report filter is dropped for now** and moved to the Deferred backlog (§23) with its two options. §17.2's filter list no longer includes it.
+> 2. **Revision 18 item 2 (the 9C report definitions) approved as listed.**
+> 3. **Revision 18 item 4 approved:** the Reports link stays in the Movement navigation group.
+> 4. **Phase 9 flags approved:** `super_admin` holds `movement.settings.manage`; managers may cancel a manager booking on a running trip before its pickup stop (Revision 17 item 4); executive managers see anonymised vehicles and drivers (D7, Revision 18 item 2).
+> 5. **D23 resolved: remove every legacy redirect now, in Phase 10.** No notice links to a legacy URL in production. This supersedes the §17.1 "redirect `/dashboard/reports/transport`" part (built in 9C): the old URL returns 404 after Phase 10, like every other legacy URL. Redirects between current Movement routes stay.
+> 6. **Phase 10 scope (owner prompt):**
+>    - remove every legacy redirect and temporary route name added in Phases 1–9 (the 4B request redirects `role.transport.requests.*`, the 5B `/dashboard/transport*` catch-alls, `role.reports.transport.index`, the Revision 4 fleet-overview redirect `movement.fleet.overview` and the Phase 7 minimal-list redirect `movement.published.index`); old URLs return 404;
+>    - retire `transport_officer`, `movement_editor` and `movement_viewer` **directly**, in one release, through an idempotent seeder step in the project's role style, refusing if any user still holds one. This supersedes §14.2 retirement-procedure step 1 ("do not delete role rows in the same release"): with no production usage there is nothing to reassign, and the deployment pre-flight proves zero holders. The roles' role–permission links go with them; their only permission, `agenda.view`, is shared and stays;
+>    - remove every code reference to the three roles (seeders, role guide, directory, lang, Events role lists and `config/execution_needs.php`, where the transport decision role becomes `movement_manager` only, as §17.1 foresaw) and `MovementLegacyRoleHolders`; transition tests become "gone" tests;
+>    - a module README and one deployment runbook (`docs/movement-deployment-runbook.md`) for everything from 4A to Phase 10, with a read-only pre-flight;
+>    - the plan's Phase 10 items stay: `docs/database-design.md` §7, the audit and proposal docs marked historical, and stale phase-number references fixed.
 
 ## Labels
 
@@ -1687,7 +1700,7 @@ General conventions for every screen:
 | KPI system | Not now. Add a `movement` KPI module after 3 months of real data | Optional |
 | Audit log, notifications | §15 | PROPOSED |
 
-### 17.2 Reports (`movement.reports.view`; filters: date range, vehicle type, vehicle, driver, branch/context metadata; CSV export)
+### 17.2 Reports (`movement.reports.view`; filters: date range, vehicle type, vehicle, driver; CSV export. The branch/context filter is deferred, Revision 19 item 1)
 
 | Report | Calculation |
 |---|---|
@@ -2288,7 +2301,7 @@ flowchart LR
   7. **Rollback:** code first. The anchor migration's `down()` refuses once any trip has been timed after the deploy, and the merges migration's once any merge exists: after that, fix forward. Merges already made stay reversible through the application (§12.4).
 
 ### Phase 9 — Operations and reporting (Revision 13: old Phases 10 + 11)
-- **Status: COMPLETE in code (2026-12-08), not yet deployed.** Commits: Revision 16 `3698970`, 9A `361a539`, Revision 17 `05d0f81`, 9B `6beb948`, 9C `6982071`, and the closing plan commit (Revision 18). 9A: light checks plus the approved execution concurrency runs; 9B and 9C: light checks; then one full-suite run against the baseline (see "Verification state" below). One open decision, D24 (report branch/context filter, Revision 18 item 1), does not block deployment.
+- **Status: COMPLETE in code (2026-12-08), not yet deployed.** Commits: Revision 16 `3698970`, 9A `361a539`, Revision 17 `05d0f81`, 9B `6beb948`, 9C `6982071`, and the closing plan commit (Revision 18). 9A: light checks plus the approved execution concurrency runs; 9B and 9C: light checks; then one full-suite run against the baseline (see "Verification state" below). D24 (report branch/context filter) was dropped for now and Revision 18 approved (Revision 19).
 - **Objective:** driver self-service, actual times, management insight and narrow integrations.
 - **Scope, operations (old Phase 10):** screen 14, acknowledgement, departure/arrival per stop (D13), manager execution controls, `in_progress`/`completed` transitions, optional `no_show`, the `completed` fulfilment derivation (moved from Phase 6), manager-created bookings (`source='manager'`, deferred from Phase 6 by Revision 10 item 8), and the §12.4 "no stop of the target has been executed" revert guard (Revision 13 item 5).
 - **Scope, reporting (old Phase 11):** §17.2 reports + CSV, reports-hub card and sidebar repoint, `AdminReportsService` sources (including the admin overview `trips` count, §17.1), redirects for old report URLs, remaining notifications. *(Events link deferred, D17; licence-expiry command dropped; three §17.2 rows deferred: Revision 16 item 10.)*
@@ -2395,7 +2408,7 @@ flowchart LR
 
 Decisions marked **Approved** may be implemented. All others are **open (DECISION REQUIRED)**; their recommendations are proposals, **not** approvals. None of the open ones blocks Phases 1–8. The owner confirmed D1 on 2026-11-30 (Revision 8), so Phase 5, including 5B, is complete in code. Phase 6 is complete in code (2026-12-03), and Phase 7 (2026-12-06). Revision 13 (2026-12-06) merged the old Phases 8–12 into Phases 8–10; the notes and the "Blocks" column below use the new numbers (old 9 → 8, 10 and 11 → 9, 12 → 10).
 
-**Phase 9 decisions, final status (2026-12-08, Revisions 16–18):** D9 (Phase 9 part), D13 (runtime setting, off by default), D15 (in-app only) and D21 (keep counted) Approved and implemented; Revision 17 (the `movement.settings.manage` switch, no-shows counted as served, walk-ins on a running trip from a stop not yet departed) is implemented. D17 open: the Events link stays deferred. **D24 (new, open):** the §17.2 branch/context report filter (Revision 18 item 1); it does not block deployment. Phase 9 is complete in code (2026-12-08).
+**Phase 9 decisions, final status (2026-12-08, Revisions 16–18):** D9 (Phase 9 part), D13 (runtime setting, off by default), D15 (in-app only) and D21 (keep counted) Approved and implemented; Revision 17 (the `movement.settings.manage` switch, no-shows counted as served, walk-ins on a running trip from a stop not yet departed) is implemented. D17 open: the Events link stays deferred. D24 (the §17.2 branch/context report filter) dropped for now (Revision 19 item 1); Revision 18 approved (Revision 19 items 2–4). Phase 9 is complete in code (2026-12-08). **Phase 10 (Revision 19):** D23 Approved (remove every legacy redirect now); D3's retirement is done directly, in one release.
 
 **Phase 8 decisions, final status (2026-12-07):** D4 merge part Approved (Revision 14) and implemented: ±60 min and 2 km in `config('movement.merge')`. D10 "no key" for now: the Maps part (8C) is deferred, not dropped. Revisions 14 and 15 (exact revert times; the stored timing anchor) are implemented. Phase 8 is complete in code (2026-12-07).
 
@@ -2440,8 +2453,8 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D20 | Booking and request limits: max passengers per join booking, one active join booking per user per trip, rate limit | **Request part decided:** `client_token` idempotency and limiter `movement-requests` (10 writes/min per user) on request create/update/submit/resubmit/cancel. **Booking part decided:** 10 passengers per join; one active join per user per trip; `movement-bookings` limiter, 10 writes/min per user, on join and cancel | **Approved**: request part 2026-11-11; booking part 2026-12-01 (Revision 10) | Phase 4 (requests), Phase 6 (bookings) |
 | D21 | No-show seats: keep counted for the whole span, or release them for later sections? | **Decision:** keep counted for the whole span | **Approved**: project owner, 2026-12-08 (Revision 16 item 2) | Phase 9 |
 | D22 | Paired trips: should the driver wait with the vehicle by default (`driver_waits_between`)? | **Decision:** yes. `driver_waits_between` defaults to the pair's `vehicle_waits_between`; the manager can change it per pair (§13.7) | **Approved**: project owner, 2026-11-18 | Phase 5 |
-| D23 | Legacy redirects (old B URLs → `movement.requests.index`, plus any later legacy redirects): keep them until old `in_app_notifications` rows that link to legacy URLs are purged, or remove them on a fixed date? | None yet: needs a count of notifications that still link to legacy URLs (Revision 5a) | Open (new) | Phase 10 |
-| D24 | What does the §17.2 "branch/context metadata" report filter mean, given that trips have no branch (R5)? | (a) trip reports: trips with at least one counting booking of that branch/context; cancellations: the request and booking rows of that branch/context; or (b) remove the filter from §17.2 (Revision 18 item 1) | Open (new, 2026-12-08) | Deferred backlog (not built in 9C) |
+| D23 | Legacy redirects (old B URLs → `movement.requests.index`, plus any later legacy redirects): keep them until old `in_app_notifications` rows that link to legacy URLs are purged, or remove them on a fixed date? | **Decision:** remove them all in Phase 10; no production notice links to a legacy URL (the deployment pre-flight checks it) | **Approved**: project owner, 2026-12-08 (Revision 19 item 5) | Phase 10 |
+| D24 | What does the §17.2 "branch/context metadata" report filter mean, given that trips have no branch (R5)? | (a) trip reports: trips with at least one counting booking of that branch/context; cancellations: the request and booking rows of that branch/context; or (b) remove the filter | **Dropped for now**: project owner, 2026-12-08 (Revision 19 item 1); in the Deferred backlog with both options | Deferred backlog |
 
 ---
 
@@ -2455,7 +2468,7 @@ Every item deferred so far that has no phase (the three deferred reports confirm
 | Breakdown reassignment: changing the vehicle (or driver) of an `in_progress` trip with a reason | §13.6 "Vehicle reassigned" row | In-progress trips stay non-editable; needs its own locking, audit and notice design | A new owner decision (no D-number yet) |
 | Events "Request transport" link and `MovementRequest::forContext()` | §17.1 | Touches Events code; not needed for Movement operations | D17 |
 | Reports: requests by status; maintenance/unavailability; merged trips | §17.2 | Phase 9 builds the five core reports first (Revision 16 item 10) | An owner request to schedule them (no D-number) |
-| Reports: the "branch/context metadata" filter | §17.2 | Trips carry no branch (R5); its meaning needs a decision (Revision 18 item 1) | D24 |
+| Reports: the "branch/context metadata" filter. Options: (a) trip reports count trips with at least one counting booking of that branch/context, and cancellations filter their request and booking rows; (b) no such filter | §17.2 | Trips carry no branch (R5); dropped for now (Revision 19 item 1) | D24 |
 | Passenger manifest (`movement_booking_passengers`, individual passenger names) | §7.10, D9 | Counts and booker names cover Phase 9 | D9 (manifest part) |
 | Email or SMS notifications | §15.5 | No existing channel; in-app only | D15 (Approved in-app only; reopening needs a new decision) |
 | Releasing no-show seats for later sections | §11.1, §13.6 | Keep counted for now | D21 (revisit with execution data) |
