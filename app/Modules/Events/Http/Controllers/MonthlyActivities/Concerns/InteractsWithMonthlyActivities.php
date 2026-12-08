@@ -623,6 +623,7 @@ trait InteractsWithMonthlyActivities
             'supplies',
             'team',
             'targetGroups',
+            'eventGoals',
             'workflowInstance.workflow.steps.role',
             'workflowInstance.workflow.steps.permission',
             'workflowInstance.currentStep.role',

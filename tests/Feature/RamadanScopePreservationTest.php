@@ -23,6 +23,7 @@ use Tests\TestCase;
 class RamadanScopePreservationTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\CreatesEventGoals;
 
     private function admin(): User
     {
@@ -194,7 +195,7 @@ class RamadanScopePreservationTest extends TestCase
     {
         $user = $this->admin();
         $user->syncRoles(['relations_officer']);
-        $payload = ['title' => 'Monthly original', 'description' => 'Test detailed description', 'activity_date' => '2026-10-05', 'proposed_date' => '2026-10-05',
+        $payload = ['title' => 'Monthly original', 'description' => 'Test detailed description', 'activity_date' => '2026-10-05', 'proposed_date' => '2026-10-05', ...$this->eventGoalPayload(),
             'branch_id' => $user->branch_id, 'location_type' => 'inside_center', 'internal_location' => 'Hall',
             'execution_status' => 'planned', 'submit_action' => 'draft',
             'has_sponsor' => true, 'sponsors' => [['name' => 'Historic sponsor']],

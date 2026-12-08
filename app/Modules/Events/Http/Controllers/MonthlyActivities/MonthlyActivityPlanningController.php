@@ -31,6 +31,7 @@ use App\Services\MonthlyActivityLifecycleService;
 use App\Services\DynamicWorkflowService;
 use App\Services\MonthlyWorkflowPresenter;
 use App\Services\PlanChangeRequestWorkflowService;
+use App\Modules\Events\Services\EventGoalSelectionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -65,6 +66,8 @@ class MonthlyActivityPlanningController extends Controller
         $branches = $branches->get();
         $agendaEvents = $this->agendaEventsForUser($user);
         $targetGroups = TargetGroup::query()->active()->forMonthlyActivities()->orderBy('sort_order')->get();
+        $eventGoals = $this->eventGoals()->goalsForMonthlyForm();
+        $mediaCoverageTypes = EventGoalSelectionService::mediaCoverageTypes();
         $evaluationQuestions = EvaluationQuestion::where('is_active', true)->orderBy('sort_order')->get();
         $zahaTimeOptions = ZahaTimeOption::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $monthlyStatusOptions = $this->monthlyCreationStatusOptions('draft');
@@ -77,6 +80,8 @@ class MonthlyActivityPlanningController extends Controller
             'branches',
             'agendaEvents',
             'targetGroups',
+            'eventGoals',
+            'mediaCoverageTypes',
             'evaluationQuestions',
             'zahaTimeOptions',
             'monthlyStatusOptions',
@@ -359,6 +364,7 @@ class MonthlyActivityPlanningController extends Controller
             'invitation_paper_copies' => ['nullable', 'integer', 'min:1'],
             'invitation_electronic_template' => ['nullable', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:2000'],
+            ...$this->eventGoals()->validationRules(),
         ]);
 
         $this->applyAgendaLockedFieldValues($data);
@@ -380,6 +386,7 @@ class MonthlyActivityPlanningController extends Controller
             }
         }
 
+        $this->eventGoals()->normalizeMonthlySelection($data, null, (array) $request->input('custom_execution_needs', []));
         $this->normalizePlanningPayload($data);
 
         $date = Carbon::parse($data['activity_date']);
@@ -401,6 +408,7 @@ class MonthlyActivityPlanningController extends Controller
             'activity_date' => $date->toDateString(),
             'branch_plan_file' => $request->file('branch_plan_file')?->store('monthly/plans/v1', 'public'),
             'description' => $data['description'] ?? null,
+            'is_national_occasion' => (bool) ($data['is_national_occasion'] ?? false),
             'location_type' => $data['location_type'],
             'location_details' => $data['location_details'] ?? null,
             'internal_location' => $data['internal_location'] ?? null,
@@ -459,6 +467,7 @@ class MonthlyActivityPlanningController extends Controller
         $this->syncVolunteerNeed($monthlyActivity, $data);
         $this->syncOfficialCorrespondence($monthlyActivity, $data);
         $this->syncTargetGroups($monthlyActivity, $data);
+        $this->eventGoals()->syncMonthly($monthlyActivity, $data);
         Log::info('monthly_activity.created', [
             'monthly_activity_id' => $monthlyActivity->id,
             'created_by' => $request->user()->id,
@@ -589,6 +598,8 @@ class MonthlyActivityPlanningController extends Controller
             $query->where(fn ($available) => $available->active()->forMonthlyActivities())
                 ->orWhereIn('id', $historicTargetGroupIds);
         })->orderBy('sort_order')->get();
+        $eventGoals = $this->eventGoals()->goalsForMonthlyForm($monthlyActivity);
+        $mediaCoverageTypes = EventGoalSelectionService::mediaCoverageTypes();
         $evaluationQuestions = EvaluationQuestion::where('is_active', true)->orderBy('sort_order')->get();
         $zahaTimeOptions = ZahaTimeOption::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $monthlyStatusOptions = $this->monthlyPlanningStatusOptions((string) $monthlyActivity->status);
@@ -618,6 +629,8 @@ class MonthlyActivityPlanningController extends Controller
             'branches',
             'agendaEvents',
             'targetGroups',
+            'eventGoals',
+            'mediaCoverageTypes',
             'evaluationQuestions',
             'zahaTimeOptions',
             'monthlyStatusOptions',
@@ -922,6 +935,7 @@ class MonthlyActivityPlanningController extends Controller
                 'invitation_paper_copies' => ['nullable', 'integer', 'min:1'],
                 'invitation_electronic_template' => ['nullable', 'string', 'max:255'],
                 'description' => ['required', 'string', 'max:2000'],
+                ...$this->eventGoals()->validationRules(),
             ]);
 
         $this->applyAgendaLockedFieldValues($data);
@@ -945,6 +959,7 @@ class MonthlyActivityPlanningController extends Controller
             }
         }
 
+        $this->eventGoals()->normalizeMonthlySelection($data, $monthlyActivity, (array) $request->input('custom_execution_needs', []));
         $this->normalizePlanningPayload($data, $monthlyActivity);
 
         $date = Carbon::parse($data['activity_date']);
@@ -1066,6 +1081,7 @@ class MonthlyActivityPlanningController extends Controller
             'plan_type' => $planType ?? 'non_unified',
             'branch_plan_file' => $branchPlanFile,
             'description' => $data['description'] ?? null,
+            'is_national_occasion' => (bool) ($data['is_national_occasion'] ?? false),
             'location_type' => $data['location_type'],
             'location_details' => $data['location_details'] ?? null,
             'internal_location' => $data['internal_location'] ?? null,
@@ -1199,6 +1215,7 @@ class MonthlyActivityPlanningController extends Controller
                 'plan_type' => $newValues['plan_type'],
                 'branch_plan_file' => $newValues['branch_plan_file'],
                 'description' => $newValues['description'],
+                'is_national_occasion' => $newValues['is_national_occasion'],
                 'location_type' => $newValues['location_type'],
                 'location_details' => $newValues['location_details'],
                 'internal_location' => $newValues['internal_location'],
@@ -1291,6 +1308,7 @@ class MonthlyActivityPlanningController extends Controller
             'plan_type' => $newValues['plan_type'],
             'branch_plan_file' => $newValues['branch_plan_file'],
             'description' => $newValues['description'],
+            'is_national_occasion' => $newValues['is_national_occasion'],
             'location_type' => $newValues['location_type'],
             'location_details' => $newValues['location_details'],
             'internal_location' => $newValues['internal_location'],
@@ -1361,6 +1379,7 @@ class MonthlyActivityPlanningController extends Controller
             $workflowService->initializeDynamicStatuses($activityToSave);
         }
         $this->syncTargetGroups($activityToSave, $data);
+        $this->eventGoals()->syncMonthly($activityToSave, $data);
         $activityToSave->syncCustomExecutionNeedPlan($newValues['custom_execution_needs']);
         Log::info('monthly_activity.updated', [
             'monthly_activity_id' => $activityToSave->id,
@@ -1722,7 +1741,7 @@ class MonthlyActivityPlanningController extends Controller
             'target_group_ids' => $monthlyActivity->targetGroups->pluck('id')->all(),
             'target_group_other' => $monthlyActivity->target_group_other,
             'planning_attachment' => $monthlyActivity->planning_attachment,
-        ]);
+        ], $this->eventGoals()->prefill($monthlyActivity));
 
         session()->flash('_old_input', $prefill);
     }
@@ -2076,6 +2095,11 @@ class MonthlyActivityPlanningController extends Controller
         );
     }
 
+    protected function eventGoals(): EventGoalSelectionService
+    {
+        return app(EventGoalSelectionService::class);
+    }
+
     protected function normalizePlanningPayload(array &$data, ?MonthlyActivity $monthlyActivity = null): void
     {
         \App\Modules\Events\Models\ExecutionNeedType::validateMonthlySelection($data);
@@ -2320,6 +2344,7 @@ class MonthlyActivityPlanningController extends Controller
                 'template' => $data['thanks_letters_template'] ?? null,
                 'for' => $data['thanks_letters_for'] ?? null,
             ],
+            'media_coverage' => $this->eventGoals()->mediaCoveragePayload($data),
             'needs_invitations' => $needsInvitations,
             'invitations' => [
                 'need_code' => 'invitations',

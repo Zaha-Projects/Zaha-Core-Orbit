@@ -13,6 +13,7 @@ use Tests\TestCase;
 class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\CreatesEventGoals;
 
     public function test_planning_form_saves_attendance_range_multiple_sponsors_and_center_availability(): void
     {
@@ -165,6 +166,7 @@ class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
             'location_type' => 'inside_center',
             'internal_location' => 'Training Hall',
             'description' => 'A complete activity description for production regression coverage.',
+            ...$this->eventGoalPayload(),
             'expected_attendance_from' => 40,
             'expected_attendance_to' => 65,
             'needs_volunteers' => 1,

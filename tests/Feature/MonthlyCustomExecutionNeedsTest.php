@@ -18,6 +18,7 @@ use Tests\TestCase;
 class MonthlyCustomExecutionNeedsTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\CreatesEventGoals;
 
     private function planner(): User
     {
@@ -33,7 +34,7 @@ class MonthlyCustomExecutionNeedsTest extends TestCase
     private function payload(User $user): array
     {
         return ['title' => 'Custom monthly plan', 'description' => 'Planning details', 'activity_date' => '2026-10-05', 'proposed_date' => '2026-10-05',
-            'branch_id' => $user->branch_id, 'location_type' => 'inside_center', 'internal_location' => 'Hall', 'execution_status' => 'planned', 'submit_action' => 'draft'];
+            'branch_id' => $user->branch_id, 'location_type' => 'inside_center', 'internal_location' => 'Hall', 'execution_status' => 'planned', 'submit_action' => 'draft', ...$this->eventGoalPayload()];
     }
 
     private function type(string $scope, bool $active = true): ExecutionNeedType

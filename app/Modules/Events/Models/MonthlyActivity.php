@@ -94,6 +94,7 @@ class MonthlyActivity extends Model
         'responsible_party',
         'agenda_event_id',
         'description',
+        'is_national_occasion',
         'has_sponsor',
         'has_partners',
         'has_official_attendance',
@@ -175,6 +176,7 @@ class MonthlyActivity extends Model
     ];
 
     protected $casts = [
+        'is_national_occasion' => 'boolean',
         'is_in_agenda' => 'boolean',
         'is_from_agenda' => 'boolean',
         'has_official_attendance' => 'boolean',
@@ -408,6 +410,17 @@ class MonthlyActivity extends Model
 
     protected static function booted(): void
     {
+        // Goal selections are keyed by subject (no FK to monthly_activities),
+        // so remove them explicitly when an activity is permanently deleted.
+        static::deleted(function (self $activity) {
+            if (! method_exists($activity, 'isForceDeleting') || $activity->isForceDeleting()) {
+                EventGoalSelection::query()
+                    ->where('subject_type', EventSubjectTypes::MONTHLY_ACTIVITY)
+                    ->where('subject_id', $activity->getKey())
+                    ->delete();
+            }
+        });
+
         static::saving(function (self $activity) {
             if ($activity->expected_attendance_from !== null || $activity->expected_attendance_to !== null) {
                 $activity->expected_attendance = $activity->expected_attendance_to ?? $activity->expected_attendance_from;
@@ -647,6 +660,14 @@ class MonthlyActivity extends Model
     {
         return $this->belongsToMany(TargetGroup::class, 'event_target_group')
             ->withPivot('custom_text')
+            ->withTimestamps();
+    }
+
+    public function eventGoals()
+    {
+        return $this->belongsToMany(EventGoal::class, 'event_goal_selections', 'subject_id', 'event_goal_id')
+            ->withPivotValue('subject_type', EventSubjectTypes::MONTHLY_ACTIVITY)
+            ->withPivot('custom_text', 'amount')
             ->withTimestamps();
     }
 

@@ -25,4 +25,14 @@ return [
         'certificates_thanks' => ['roles' => ['branch_coordinator']],
         'invitations' => ['roles' => ['communication_head']],
     ],
+
+    // Media coverage types chosen inside the media coverage execution need.
+    // A fixed catalogue: codes are stored in execution_needs_payload.media_coverage.types.
+    'media_coverage_types' => [
+        'social_official_pages' => ['label' => 'وسائل التواصل الاجتماعي: عبر صفحات المركز الرسمية', 'group' => 'social_media'],
+        'social_other_pages' => ['label' => 'وسائل التواصل الاجتماعي: نشرها عبر صفحات أخرى', 'group' => 'social_media'],
+        'audio_visual_ad' => ['label' => 'إعلان مرئي ومسموع', 'group' => null],
+        'press' => ['label' => 'صحافة', 'group' => null],
+        'other' => ['label' => 'أخرى', 'group' => null, 'is_other' => true],
+    ],
 ];

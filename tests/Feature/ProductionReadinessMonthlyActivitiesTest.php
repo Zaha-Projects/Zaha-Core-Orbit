@@ -19,6 +19,7 @@ use Tests\TestCase;
 class ProductionReadinessMonthlyActivitiesTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\CreatesEventGoals;
 
     public function test_requires_volunteers_count_if_enabled(): void
     {
@@ -278,6 +279,7 @@ class ProductionReadinessMonthlyActivitiesTest extends TestCase
             'internal_location' => 'قاعة التدريب',
             'description' => 'هذا وصف تفصيلي للنشاط الشهري بما يزيد عن عشرين حرفاً.',
             'short_description' => 'وصف قصير',
+            ...$this->eventGoalPayload(),
         ], $overrides);
     }
 }
