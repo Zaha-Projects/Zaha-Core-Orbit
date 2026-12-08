@@ -12,6 +12,8 @@ use App\Modules\Movement\Http\Controllers\Fleet\UnavailabilityController;
 use App\Modules\Movement\Http\Controllers\Fleet\VehicleController;
 use App\Modules\Movement\Http\Controllers\Fleet\VehicleTypeController;
 use App\Modules\Movement\Http\Controllers\AvailabilityController;
+use App\Modules\Movement\Http\Controllers\DriverWorkspaceController;
+use App\Modules\Movement\Http\Controllers\MovementSettingsController;
 use App\Modules\Movement\Http\Controllers\Bookings\BookingController;
 use App\Modules\Movement\Http\Controllers\Bookings\BookingDecisionController;
 use App\Modules\Movement\Http\Controllers\MovementDashboardController;
@@ -21,6 +23,7 @@ use App\Modules\Movement\Http\Controllers\Requests\MovementRequestController;
 use App\Modules\Movement\Http\Controllers\Requests\MovementRequestReviewController;
 use App\Modules\Movement\Http\Controllers\Trips\TripPlanningController;
 use App\Modules\Movement\Http\Controllers\Trips\TripPublicationController;
+use App\Modules\Movement\Http\Controllers\Trips\TripExecutionController;
 use App\Modules\Movement\Http\Controllers\Trips\TripMergeController;
 use Illuminate\Support\Facades\Route;
 
@@ -86,7 +89,31 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::get('/{trip}/merge', [TripMergeController::class, 'show'])->whereNumber('trip')->name('merge');
         Route::post('/{trip}/merge', [TripMergeController::class, 'store'])->whereNumber('trip')->name('merge.store');
         Route::post('/{trip}/merges/{merge}/revert', [TripMergeController::class, 'revert'])->whereNumber(['trip', 'merge'])->name('merges.revert');
+        // Execution panel (Phase 9B, Revisions 16–17): trips.execute for times and no-shows, bookings.manage for
+        // on-behalf and walk-in bookings and cancelling them.
+        Route::prefix('/{trip}/execution')->name('execution.')->group(function () {
+            Route::post('/record', [TripExecutionController::class, 'record'])->whereNumber('trip')->name('record');
+            Route::post('/correct', [TripExecutionController::class, 'correct'])->whereNumber('trip')->name('correct');
+            Route::post('/bookings/{booking}/no-show', [TripExecutionController::class, 'noShow'])->whereNumber(['trip', 'booking'])->name('no-show');
+            Route::post('/bookings/{booking}/revoke-no-show', [TripExecutionController::class, 'revokeNoShow'])->whereNumber(['trip', 'booking'])->name('revoke-no-show');
+            Route::post('/bookings', [TripExecutionController::class, 'storeBooking'])->whereNumber('trip')->name('bookings.store');
+            Route::post('/bookings/{booking}/cancel', [TripExecutionController::class, 'cancelBooking'])->whereNumber(['trip', 'booking'])->name('bookings.cancel');
+        });
     });
+
+    // Driver workspace (screen 14, Phase 9B; D13): only while driver self-service is on, for a linked driver; the
+    // controller refuses (403) otherwise.
+    Route::prefix('driver')->name('driver.')->group(function () {
+        Route::get('/', [DriverWorkspaceController::class, 'index'])->name('index');
+        Route::get('/trips/{trip}', [DriverWorkspaceController::class, 'show'])->whereNumber('trip')->name('trips.show');
+        Route::post('/trips/{trip}/acknowledge', [DriverWorkspaceController::class, 'acknowledge'])->whereNumber('trip')->name('trips.acknowledge');
+        Route::post('/trips/{trip}/record', [DriverWorkspaceController::class, 'record'])->whereNumber('trip')->name('trips.record');
+        Route::post('/trips/{trip}/bookings/{booking}/no-show', [DriverWorkspaceController::class, 'noShow'])->whereNumber(['trip', 'booking'])->name('trips.no-show');
+    });
+
+    // Movement settings (Phase 9B; movement.settings.manage, Revision 17): the driver self-service switch.
+    Route::get('/settings', [MovementSettingsController::class, 'edit'])->name('settings.edit');
+    Route::put('/settings', [MovementSettingsController::class, 'update'])->name('settings.update');
 
     // Published trips and joining (Phase 6, screens 10–11; R8: every authenticated active user). The minimal list
     // redirects to the schedule since Phase 7 (Revision 12 item 6). Join is throttled by movement-bookings (D20).

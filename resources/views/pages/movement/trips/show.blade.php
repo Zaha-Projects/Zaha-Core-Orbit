@@ -24,7 +24,7 @@
             <div class="d-flex justify-content-between gap-2 flex-wrap mb-3">
                 <div>@include('pages.movement.trips._status', ['trip' => $trip])</div>
                 <div class="d-flex gap-3 small">
-                    @if($trip->status === 'published')<a href="{{ route('movement.published.show', $trip) }}"><i class="fas fa-eye"></i> {{ __('movement.trips.public_page') }}</a>@endif
+                    @if(in_array($trip->status, \App\Modules\Movement\Models\Trip::PUBLIC_STATUSES, true))<a href="{{ route('movement.published.show', $trip) }}"><i class="fas fa-eye"></i> {{ __('movement.trips.public_page') }}</a>@endif
                     <a href="{{ route('movement.trips.index') }}"><i class="fas fa-list"></i> {{ __('movement.trips.title') }}</a>
                 </div>
             </div>
@@ -43,6 +43,7 @@
     </div>
 
     @include('pages.movement.trips._conflicts')
+    @include('pages.movement.trips._execution')
     @include('pages.movement.trips._merges')
     @include('pages.movement.trips._publication')
 
@@ -95,3 +96,6 @@
 @endsection
 
 @include('pages.movement.trips._assets')
+@push('scripts')
+    <script src="{{ \App\Support\AssetVersion::url('assets/js/pages/movement-execution.js') }}"></script>
+@endpush

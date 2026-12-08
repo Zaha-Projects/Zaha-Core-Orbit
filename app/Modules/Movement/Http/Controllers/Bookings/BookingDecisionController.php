@@ -28,7 +28,7 @@ class BookingDecisionController extends Controller
         $this->authorize('manage', Booking::class);
         $filters = $request->validate([
             'status' => ['nullable', Rule::in([Booking::STATUS_PENDING, Booking::STATUS_CONFIRMED, Booking::STATUS_REJECTED, Booking::STATUS_CANCELLED, Booking::STATUS_NO_SHOW])],
-            'source' => ['nullable', Rule::in([Booking::SOURCE_JOIN, Booking::SOURCE_REQUEST])],
+            'source' => ['nullable', Rule::in([Booking::SOURCE_JOIN, Booking::SOURCE_REQUEST, Booking::SOURCE_MANAGER])],
             'trip' => ['nullable', 'string', 'max:30'],
         ]);
 

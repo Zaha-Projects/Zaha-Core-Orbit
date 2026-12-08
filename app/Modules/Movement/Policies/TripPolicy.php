@@ -128,10 +128,21 @@ class TripPolicy
      */
     public function drives(User $user, Trip $trip): bool
     {
-        if (! $trip->driver_id || ! MovementSettings::driverSelfService() || ! $this->allows($user, MovementPermission::DRIVER_WORKSPACE)) {
-            return false;
+        $driver = $trip->driver_id ? $this->workspaceDriver($user) : null;
+
+        return $driver !== null && (int) $driver->id === (int) $trip->driver_id;
+    }
+
+    /**
+     * The driver record behind the user's workspace (screen 14, Phase 9B): driver self-service on, an active user with
+     * movement.driver.workspace, linked to an active, not deleted driver. Null otherwise. Not subject to Gate::before.
+     */
+    public function workspaceDriver(User $user): ?Driver
+    {
+        if (! MovementSettings::driverSelfService() || ! $this->allows($user, MovementPermission::DRIVER_WORKSPACE)) {
+            return null;
         }
 
-        return Driver::query()->whereKey($trip->driver_id)->where('user_id', $user->id)->where('employment_status', Driver::STATUS_ACTIVE)->exists();
+        return Driver::query()->where('user_id', $user->id)->where('employment_status', Driver::STATUS_ACTIVE)->first();
     }
 }

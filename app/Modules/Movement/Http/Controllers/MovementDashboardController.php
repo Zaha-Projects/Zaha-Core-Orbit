@@ -77,8 +77,23 @@ class MovementDashboardController extends Controller
             ->get();
     }
 
-    /** @return Collection<int, array{trip: Trip, conflicts: list<array>}> scheduled/published trips with a conflict (§13.6) */
+    /**
+     * @return Collection<int, array{trip: Trip, conflicts: list<array>}> running trips past their planned arrival
+     *   (Revision 16 item 6: they keep their planned window), then scheduled/published trips with a conflict (§13.6)
+     */
     private function upcomingConflicts(): Collection
+    {
+        $late = Trip::query()->where('status', Trip::STATUS_IN_PROGRESS)->where('planned_arrival_at', '<', now())
+            ->orderBy('planned_arrival_at')->limit(50)->get()
+            ->map(fn (Trip $trip) => ['trip' => $trip, 'conflicts' => [[
+                'type' => 'running_late',
+                'message' => __('movement.overview.running_late', ['arrival' => MovementTime::toLocal($trip->planned_arrival_at)->format('Y-m-d H:i')]),
+            ]]]);
+
+        return $late->concat($this->validatedConflicts())->values();
+    }
+
+    private function validatedConflicts(): Collection
     {
         return Trip::query()
             ->whereIn('status', Trip::VALIDATED_STATUSES)

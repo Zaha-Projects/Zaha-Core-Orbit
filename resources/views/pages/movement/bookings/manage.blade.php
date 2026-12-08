@@ -30,7 +30,7 @@
                     <label class="form-label" for="manage-source">{{ __('movement.bookings.source') }}</label>
                     <select class="form-select" id="manage-source" name="source">
                         <option value="">{{ __('movement.common.all') }}</option>
-                        @foreach(['join', 'request'] as $option)
+                        @foreach(['join', 'request', 'manager'] as $option)
                             <option value="{{ $option }}" {{ ($filters['source'] ?? null) === $option ? 'selected' : '' }}>{{ __('movement.bookings.sources.'.$option) }}</option>
                         @endforeach
                     </select>

@@ -30,6 +30,8 @@ use App\Modules\Movement\Models\TripStop;
 use App\Modules\Movement\Models\Vehicle;
 use App\Modules\Movement\Services\MovementAvailabilityService;
 use App\Modules\Movement\Services\SeatCapacityService;
+use App\Modules\Movement\Services\TripExecutionService;
+use App\Models\User;
 use App\Modules\Movement\Services\TripSchedulingService;
 use App\Support\GoogleMaps;
 use Illuminate\Http\Request;
@@ -43,13 +45,14 @@ use Illuminate\Validation\Rule;
  */
 class TripPlanningController extends Controller
 {
-    /** Statuses a trip can have up to Phase 6 (Revisions 6 and 10). */
-    public const LISTED_STATUSES = [Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED, Trip::STATUS_PUBLISHED, Trip::STATUS_CANCELLED];
+    /** Statuses offered by the trip list's filter (Revisions 6 and 10; in progress and completed: Phase 9B). */
+    public const LISTED_STATUSES = [Trip::STATUS_DRAFT, Trip::STATUS_SCHEDULED, Trip::STATUS_PUBLISHED, Trip::STATUS_IN_PROGRESS, Trip::STATUS_COMPLETED, Trip::STATUS_CANCELLED];
 
     public function __construct(
         private TripSchedulingService $trips,
         private MovementAvailabilityService $availability,
         private SeatCapacityService $seats,
+        private TripExecutionService $execution,
     ) {
     }
 
@@ -79,11 +82,34 @@ class TripPlanningController extends Controller
         return redirect()->route('movement.trips.show', $trip)->with('success', __('movement.trips.flash.created'));
     }
 
-    public function show(Trip $trip)
+    public function show(Request $request, Trip $trip)
     {
         $this->authorize('view', $trip);
 
-        return view('pages.movement.trips.show', $this->plannerData($trip));
+        return view('pages.movement.trips.show', $this->plannerData($trip) + $this->executionData($request, $trip));
+    }
+
+    /**
+     * The execution panel (Phase 9B): the manager's per-stop sheet (movement.trips.execute) and, for on-behalf bookings
+     * (movement.bookings.manage), active users matching ?booker_search (the driver-linking pattern, §13.3).
+     */
+    private function executionData(Request $request, Trip $trip): array
+    {
+        $user = $request->user();
+        $search = trim((string) $request->query('booker_search', ''));
+        $candidates = collect();
+        if ($search !== '' && mb_strlen($search) <= 100 && $user->can('createForOthers', [Booking::class, $trip])) {
+            $needle = '%'.addcslashes($search, '\\%_').'%';
+            $candidates = User::query()->where('status', 'active')
+                ->where(fn ($q) => $q->where('name', 'like', $needle)->orWhere('email', 'like', $needle))
+                ->orderBy('name')->limit(20)->get(['id', 'name', 'email']);
+        }
+
+        return [
+            'execution' => $user->can('manageExecution', Trip::class) ? $this->execution->stopSheet($trip, $user) : null,
+            'bookerSearch' => $search,
+            'bookerCandidates' => $candidates,
+        ];
     }
 
     public function storeStop(AddTripStopRequest $request, Trip $trip)

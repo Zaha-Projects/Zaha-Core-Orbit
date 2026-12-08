@@ -7,6 +7,7 @@ use App\Modules\Movement\Models\Booking;
 use App\Modules\Movement\Models\Driver;
 use App\Modules\Movement\Models\MovementRequest;
 use App\Modules\Movement\Models\Trip;
+use App\Modules\Movement\Policies\TripPolicy;
 use App\Modules\Movement\Support\MovementPermission;
 use App\Modules\Movement\Support\MovementTime;
 use App\Services\NotificationService;
@@ -19,7 +20,8 @@ use Spatie\Permission\Exceptions\PermissionDoesNotExist;
  *
  * Trip notifications (5A-2, Revision 7; 6B, Revisions 10–11):
  * - links are per recipient: bookers and request owners get the public trip page (screen 10, Revision 10 item 10),
- *   managers the planner, drivers none until screen 14; request notices keep the request page;
+ *   managers the planner, drivers the workspace (screen 14) while driver self-service is on, else none (Phase 9B);
+ *   request notices keep the request page;
  * - the acting user is never notified of their own action, except the booker's receipt for a join (Revision 11 item 1);
  * - callers send them inside the operation's transaction, so a refused change sends nothing.
  */
@@ -203,6 +205,26 @@ class MovementNotifier
             ['from' => $from, 'to' => $leg->passenger_count, 'leg' => 'movement.requests.'.$leg->leg_type], ['leg']);
     }
 
+    // ------------------------------------------------------------------ execution (§15.3; Phase 9B)
+
+    /** scheduled/published → in_progress (§15.3): the managers, linked to the planner. The actor is never notified. */
+    public function tripStarted(Trip $trip, User $actor): void
+    {
+        $this->sendTrip($trip, $actor, 'movement.trip.started', 'trip_started',
+            $this->managers()->map(fn (User $user) => [$user, $this->tripLinkFor($user, $trip)])->all());
+    }
+
+    /** in_progress → completed (§15.3): the managers and the owners of the trip's request bookings. */
+    public function tripCompleted(Trip $trip, User $actor): void
+    {
+        $bookings = Booking::query()->where('movement_trip_id', $trip->id)->where('source', Booking::SOURCE_REQUEST)
+            ->whereIn('status', Booking::COUNTING_STATUSES)->with(['bookedBy', 'requestLeg'])->get();
+        $this->sendTrip($trip, $actor, 'movement.trip.completed', 'trip_completed', [
+            ...$this->managers()->map(fn (User $user) => [$user, $this->tripLinkFor($user, $trip)])->all(),
+            ...$this->bookingOwners($trip, $bookings),
+        ]);
+    }
+
     // ------------------------------------------------------------------ merges (§12.3–12.4, §15.5; Phase 8B)
 
     /**
@@ -210,7 +232,7 @@ class MovementNotifier
      * - owners of the moved bookings (bookers and request owners): the new trip, its departure and vehicle type
      *   (never the plate, D7), linked to the target's public page;
      * - owners of the target's own bookings, only when the merge changed the target's times;
-     * - the drivers of the target and of the source (no link until screen 14, Phase 9), and the managers.
+     * - the drivers of the target and of the source (linked to screen 14 while self-service is on), and the managers.
      * The actor is never notified (sendTrip).
      *
      * @param Collection<int, Booking> $moved the source's bookings, now on the target
@@ -297,12 +319,21 @@ class MovementNotifier
         return $entries;
     }
 
-    /** @return list<array{0: User, 1: ?string}> the driver's linked user, if any (no link: drivers have no trip page yet) */
+    /** @return list<array{0: User, 1: ?string}> the driver's linked user, if any, linked to the planner or the driver workspace */
     private function driverEntries(Trip $trip, ?int $driverId): array
     {
         $user = $driverId ? Driver::withTrashed()->find($driverId)?->user : null;
 
-        return $user ? [[$user, $this->tripLinkFor($user, $trip)]] : [];
+        if (! $user) {
+            return [];
+        }
+        $url = $this->tripLinkFor($user, $trip);
+        // Screen 14 only while driver self-service is on and this user drives the trip (Revision 16 item 1).
+        if ($url === null && app(TripPolicy::class)->drives($user, $trip)) {
+            $url = route('movement.driver.trips.show', $trip);
+        }
+
+        return [[$user, $url]];
     }
 
     private function tripLinkFor(User $user, Trip $trip): ?string

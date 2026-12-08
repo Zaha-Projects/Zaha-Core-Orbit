@@ -33,7 +33,8 @@ use Illuminate\Support\Facades\Gate;
  *
  * Locks (§5.2): the request legs of the trip's bookings, then the trip; a leg set that changed in between rolls back
  * and retries (MovementLockSetChanged), as in TripSchedulingService. Stops and bookings are written only under the trip
- * lock. Execution never moves the planned busy window (Revision 16 item 6). No notifications in 9A.
+ * lock. Execution never moves the planned busy window (Revision 16 item 6). Start and completion notify inside the
+ * transaction (§15.3, Phase 9B: MovementNotifier::tripStarted / tripCompleted); the actor is never notified.
  */
 class TripExecutionService
 {
@@ -43,7 +44,7 @@ class TripExecutionService
     private const ROLE_MANAGER = 'manager';
     private const ROLE_DRIVER = 'driver';
 
-    public function __construct(private MovementRequestWorkflow $workflow, private TripPolicy $policy)
+    public function __construct(private MovementRequestWorkflow $workflow, private TripPolicy $policy, private MovementNotifier $notifier)
     {
     }
 
@@ -266,6 +267,12 @@ class TripExecutionService
             }
             if ($starts || $completes) {
                 $this->workflow->refreshFulfilmentForLegs($legs->keys()); // §8.5: completed once every serving trip is
+            }
+            if ($starts) {
+                $this->notifier->tripStarted($trip, $actor);
+            }
+            if ($completes) {
+                $this->notifier->tripCompleted($trip, $actor);
             }
 
             return $trip->fresh();
