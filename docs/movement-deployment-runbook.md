@@ -133,6 +133,7 @@ php artisan db:seed --class=MovementRetireLegacyRolesSeeder --force
 
 - **`MovementRetireLegacyRolesSeeder`** deletes the roles `transport_officer`, `movement_editor` and `movement_viewer` and their permission links. It refuses (and changes nothing) if any user still holds one of them. Running it twice is safe.
 - **`movement_driver` labels.** Set them in Access → Roles: `سائق الحركة` / `Movement Driver`. Until then the role list shows the key.
+- **Never** run `MovementDemoSeeder` here: it is for the user guide's screenshots only (Revision 20) and refuses outside `local`/`testing`. Check that `APP_ENV=production` before seeding.
 - **People.** Give the Movement Department staff the `movement_manager` role, and drivers who will use the workspace the `movement_driver` role.
 
 All four steps are idempotent.
@@ -163,8 +164,9 @@ Log in as each of these users and check:
 5. **Manager.**
    - Review the request, record the trip's departure and arrival, and open a report and its CSV export.
 6. **Super-admin.** Admin reports → Operations shows Movement vehicle and trip counts.
-7. **Clean-up.** Cancel or delete the smoke-test trip, request, vehicle and driver (or keep them if they are real).
-8. **Rollback switch.** Optionally confirm it: set `MOVEMENT_JOINING_ENABLED=false`, `config:cache`, publishing and joining are refused; set it back.
+7. **No demo data.** No user named "…تجريبي" exists and the fleet has no `DEMO-` fleet numbers (`MovementDemoSeeder` was not run).
+8. **Clean-up.** Cancel or delete the smoke-test trip, request, vehicle and driver (or keep them if they are real).
+9. **Rollback switch.** Optionally confirm it: set `MOVEMENT_JOINING_ENABLED=false`, `config:cache`, publishing and joining are refused; set it back.
 
 ## 10. Rollback
 

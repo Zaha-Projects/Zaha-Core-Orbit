@@ -2,7 +2,7 @@
 
 Shared transport for the organisation: a fleet of vehicles and drivers, movement requests, shared trips with stops, seat bookings per trip section, trip merges, execution (departures, arrivals, no-shows) and reports.
 
-The design and every decision live in [`docs/movement-module-implementation-plan.md`](../../../docs/movement-module-implementation-plan.md) ("the plan"). The plan is authoritative; this file is a short guide. Deployment is in [`docs/movement-deployment-runbook.md`](../../../docs/movement-deployment-runbook.md).
+The design and every decision live in [`docs/movement-module-implementation-plan.md`](../../../docs/movement-module-implementation-plan.md) ("the plan"). The plan is authoritative; this file is a short guide. Deployment is in [`docs/movement-deployment-runbook.md`](../../../docs/movement-deployment-runbook.md). The end-user guide (Arabic) is in [`docs/user-guide/`](../../../docs/user-guide/index.md).
 
 ## What it does
 
@@ -29,7 +29,8 @@ app/Modules/Movement/
   Support/           MovementPermission, MovementTime (UTC <-> business timezone), MovementTransaction
                      (row locks in the §5.2 order), MovementSettings, MovementAudit, MovementWindow
 routes/movement.php  every route, under /dashboard/movement, names prefixed movement.
-resources/views/movement/
+resources/views/pages/movement/      the screens
+resources/views/layouts/app/partials/movement-navigation.blade.php   the sidebar group
 public/assets/js/pages/movement-*.js
 ```
 
