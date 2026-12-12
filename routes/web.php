@@ -23,7 +23,6 @@ use App\Modules\Events\Http\Controllers\Admin\MobilizationMethodController;
 use App\Modules\Events\Http\Controllers\Admin\RamadanDashboardSettingController;
 use App\Http\Controllers\Roles\SuperAdmin\EvaluationAssignmentsController as SuperAdminEvaluationAssignmentsController;
 use App\Http\Controllers\Web\Access\BranchesController as SuperAdminBranchesManagementController;
-use App\Http\Controllers\Roles\TransportOfficer\DashboardController as TransportOfficerDashboardController;
 use App\Http\Controllers\Web\Agenda\AgendaEventsController as RelationsAgendaEventsController;
 use App\Http\Controllers\Web\Agenda\AgendaApprovalsController as RelationsAgendaApprovalsController;
 use App\Modules\Events\Http\Controllers\MonthlyActivities\MonthlyActivitiesBrowseController;
@@ -52,17 +51,9 @@ use App\Http\Controllers\Web\Maintenance\MaintenanceRequestsController as Mainte
 use App\Http\Controllers\Roles\Maintenance\MaintenanceWorkDetailsController as MaintenanceWorkDetailsController;
 use App\Http\Controllers\Roles\Maintenance\MaintenanceAttachmentsController as MaintenanceAttachmentsController;
 use App\Http\Controllers\Web\Maintenance\MaintenanceApprovalsController as MaintenanceApprovalsController;
-use App\Http\Controllers\Web\Transport\VehiclesController as TransportVehiclesController;
-use App\Http\Controllers\Web\Transport\DriversController as TransportDriversController;
-use App\Http\Controllers\Web\Transport\TripsController as TransportTripsController;
-use App\Http\Controllers\Web\Transport\MovementsController as TransportMovementsController;
-use App\Http\Controllers\Roles\Transport\TripSegmentsController as TransportTripSegmentsController;
-use App\Http\Controllers\Roles\Transport\TripRoundsController as TransportTripRoundsController;
-use App\Http\Controllers\Roles\Transport\TransportRequestsController as TransportTransportRequestsController;
 use App\Http\Controllers\Web\Reports\ReportsController as ReportsController;
 use App\Http\Controllers\Web\Reports\FinanceReportsController as FinanceReportsController;
 use App\Http\Controllers\Web\Reports\MaintenanceReportsController as MaintenanceReportsController;
-use App\Http\Controllers\Web\Reports\TransportReportsController as TransportReportsController;
 use App\Http\Controllers\Web\Reports\MonthlyKpisController as MonthlyKpisController;
 use App\Http\Controllers\Roles\Staff\StaffAgendaController as StaffAgendaController;
 use App\Http\Controllers\Roles\Staff\StaffMonthlyActivitiesController as StaffMonthlyActivitiesController;
@@ -328,10 +319,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/dashboard/relations/monthly-activities/sync-from-agenda', [MonthlyActivityPlanningController::class, 'syncFromAgenda'])->middleware('role:relations_manager|relations_officer|super_admin')->middleware('branch.isolation')->name('role.relations.activities.sync_from_agenda');
     Route::get('/dashboard/relations/monthly-activities/create', [MonthlyActivityPlanningController::class, 'create'])->middleware('role_or_permission:relations_manager|relations_officer|super_admin|monthly_activities.create')->middleware('branch.isolation')->name('role.relations.activities.create');
     Route::post('/dashboard/relations/monthly-activities', [MonthlyActivityPlanningController::class, 'store'])->middleware('role_or_permission:relations_manager|relations_officer|super_admin|monthly_activities.create')->middleware('branch.isolation')->name('role.relations.activities.store');
-    Route::get('/dashboard/relations/monthly-activities/deleted/{monthlyActivity}', [MonthlyActivityWorkspaceController::class, 'showDeleted'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|evaluation_followup_viewer|volunteer_coordinator|communication_head|transport_officer|movement_manager|administrative_unit_manager|super_admin')->name('role.relations.activities.deleted.show');
-    Route::get('/dashboard/relations/monthly-activities/{monthlyActivity}/edit', [MonthlyActivityPlanningController::class, 'edit'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|evaluation_followup_viewer|volunteer_coordinator|communication_head|transport_officer|movement_manager|administrative_unit_manager|super_admin')->name('role.relations.activities.edit');
-    Route::get('/dashboard/relations/monthly-activities/{monthlyActivity}', [MonthlyActivityWorkspaceController::class, 'show'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|evaluation_followup_viewer|volunteer_coordinator|communication_head|transport_officer|movement_manager|administrative_unit_manager|programs_manager|super_admin')->name('role.relations.activities.show');
-    Route::put('/dashboard/relations/monthly-activities/{monthlyActivity}', [MonthlyActivityPlanningController::class, 'update'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|volunteer_coordinator|communication_head|transport_officer|movement_manager|administrative_unit_manager|super_admin')->name('role.relations.activities.update');
+    Route::get('/dashboard/relations/monthly-activities/deleted/{monthlyActivity}', [MonthlyActivityWorkspaceController::class, 'showDeleted'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|evaluation_followup_viewer|volunteer_coordinator|communication_head|movement_manager|administrative_unit_manager|super_admin')->name('role.relations.activities.deleted.show');
+    Route::get('/dashboard/relations/monthly-activities/{monthlyActivity}/edit', [MonthlyActivityPlanningController::class, 'edit'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|evaluation_followup_viewer|volunteer_coordinator|communication_head|movement_manager|administrative_unit_manager|super_admin')->name('role.relations.activities.edit');
+    Route::get('/dashboard/relations/monthly-activities/{monthlyActivity}', [MonthlyActivityWorkspaceController::class, 'show'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|evaluation_followup_viewer|volunteer_coordinator|communication_head|movement_manager|administrative_unit_manager|programs_manager|super_admin')->name('role.relations.activities.show');
+    Route::put('/dashboard/relations/monthly-activities/{monthlyActivity}', [MonthlyActivityPlanningController::class, 'update'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|volunteer_coordinator|communication_head|movement_manager|administrative_unit_manager|super_admin')->name('role.relations.activities.update');
     Route::delete('/dashboard/relations/monthly-activities/{monthlyActivity}', [MonthlyActivityTrashController::class, 'destroy'])->middleware('role:relations_manager|relations_officer|supervisor|branch_coordinator|super_admin')->name('role.relations.activities.destroy');
     Route::patch('/dashboard/relations/monthly-activities/{monthlyActivity}/submit', [MonthlyActivityLifecycleController::class, 'submit'])->middleware('role:relations_manager|relations_officer|supervisor|relations_officer|super_admin')->name('role.relations.activities.submit');
     Route::patch('/dashboard/relations/monthly-activities/{monthlyActivity}/close', [MonthlyActivityLifecycleController::class, 'close'])->middleware('role:relations_manager|relations_officer|supervisor|relations_officer|super_admin')->name('role.relations.activities.close');
@@ -342,7 +333,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/dashboard/programs/team/{monthlyActivityTeam}', [ProgramsMonthlyActivityTeamController::class, 'update'])->middleware('role:programs_officer')->name('role.programs.team.update');
     Route::delete('/dashboard/programs/team/{monthlyActivityTeam}', [ProgramsMonthlyActivityTeamController::class, 'destroy'])->middleware('role:programs_officer')->name('role.programs.team.destroy');
     Route::post('/dashboard/programs/monthly-activities/{monthlyActivity}/attachments', [ProgramsMonthlyActivityAttachmentsController::class, 'store'])->middleware('role:programs_officer|relations_manager|relations_officer|super_admin')->name('role.programs.attachments.store');
-    Route::get('/dashboard/programs/attachments/{monthlyActivityAttachment}/download', [ProgramsMonthlyActivityAttachmentsController::class, 'download'])->middleware('role:programs_manager|programs_officer|relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|evaluation_followup_viewer|volunteer_coordinator|communication_head|transport_officer|movement_manager|administrative_unit_manager|super_admin')->name('role.programs.attachments.download');
+    Route::get('/dashboard/programs/attachments/{monthlyActivityAttachment}/download', [ProgramsMonthlyActivityAttachmentsController::class, 'download'])->middleware('role:programs_manager|programs_officer|relations_manager|relations_officer|supervisor|branch_coordinator|followup_officer|evaluation_officer|evaluation_followup_viewer|volunteer_coordinator|communication_head|movement_manager|administrative_unit_manager|super_admin')->name('role.programs.attachments.download');
     Route::delete('/dashboard/programs/attachments/{monthlyActivityAttachment}', [ProgramsMonthlyActivityAttachmentsController::class, 'destroy'])->middleware('role:programs_officer|relations_manager|relations_officer|super_admin')->name('role.programs.attachments.destroy');
     Route::get('/dashboard/programs/monthly-activities/approvals', [MonthlyActivityApprovalQueueController::class, 'index'])->name('role.programs.approvals.index');
     Route::patch('/dashboard/programs/monthly-activities/approvals/{monthlyActivity}/post-execution-decision', [MonthlyActivityPostExecutionDecisionController::class, 'decidePostExecution'])->name('role.programs.approvals.post_execution_decision');
@@ -390,40 +381,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/maintenance/approvals', [MaintenanceApprovalsController::class, 'index'])->middleware('role:maintenance_officer')->name('role.maintenance.approvals.index');
     Route::put('/dashboard/maintenance/approvals/{maintenanceRequest}', [MaintenanceApprovalsController::class, 'update'])->middleware('role:maintenance_officer')->name('role.maintenance.approvals.update');
     Route::get('/dashboard/maintenance', [MaintenanceOfficerDashboardController::class, 'index'])->middleware('role:maintenance_officer')->name('role.maintenance_officer.dashboard');
-    Route::get('/dashboard/transport/vehicles', [TransportVehiclesController::class, 'index'])->middleware('role:transport_officer')->name('role.transport.vehicles.index');
-    Route::get('/dashboard/transport/vehicles/create', [TransportVehiclesController::class, 'create'])->middleware('role:transport_officer')->name('role.transport.vehicles.create');
-    Route::post('/dashboard/transport/vehicles', [TransportVehiclesController::class, 'store'])->middleware('role:transport_officer')->name('role.transport.vehicles.store');
-    Route::get('/dashboard/transport/vehicles/{vehicle}/edit', [TransportVehiclesController::class, 'edit'])->middleware('role:transport_officer')->name('role.transport.vehicles.edit');
-    Route::put('/dashboard/transport/vehicles/{vehicle}', [TransportVehiclesController::class, 'update'])->middleware('role:transport_officer')->name('role.transport.vehicles.update');
-    Route::get('/dashboard/transport/drivers', [TransportDriversController::class, 'index'])->middleware('role:transport_officer')->name('role.transport.drivers.index');
-    Route::get('/dashboard/transport/drivers/create', [TransportDriversController::class, 'create'])->middleware('role:transport_officer')->name('role.transport.drivers.create');
-    Route::post('/dashboard/transport/drivers', [TransportDriversController::class, 'store'])->middleware('role:transport_officer')->name('role.transport.drivers.store');
-    Route::get('/dashboard/transport/drivers/{driver}/edit', [TransportDriversController::class, 'edit'])->middleware('role:transport_officer')->name('role.transport.drivers.edit');
-    Route::put('/dashboard/transport/drivers/{driver}', [TransportDriversController::class, 'update'])->middleware('role:transport_officer')->name('role.transport.drivers.update');
-    Route::get('/dashboard/transport/requests', [TransportTransportRequestsController::class, 'index'])->name('role.transport.requests.index');
-    Route::post('/dashboard/transport/requests', [TransportTransportRequestsController::class, 'store'])->name('role.transport.requests.store');
-    Route::patch('/dashboard/transport/requests/{transportRequest}/process', [TransportTransportRequestsController::class, 'process'])->middleware('role:transport_officer')->name('role.transport.requests.process');
-    Route::patch('/dashboard/transport/requests/{transportRequest}/feedback', [TransportTransportRequestsController::class, 'feedback'])->name('role.transport.requests.feedback');
-    Route::get('/dashboard/transport/trips', [TransportTripsController::class, 'index'])->middleware('role:transport_officer')->name('role.transport.trips.index');
-    Route::get('/dashboard/transport/trips/create', [TransportTripsController::class, 'create'])->middleware('role:transport_officer')->name('role.transport.trips.create');
-    Route::post('/dashboard/transport/trips', [TransportTripsController::class, 'store'])->middleware('role:transport_officer')->name('role.transport.trips.store');
-    Route::get('/dashboard/transport/trips/{trip}/edit', [TransportTripsController::class, 'edit'])->middleware('role:transport_officer')->name('role.transport.trips.edit');
-    Route::put('/dashboard/transport/trips/{trip}', [TransportTripsController::class, 'update'])->middleware('role:transport_officer')->name('role.transport.trips.update');
-    Route::patch('/dashboard/transport/trips/{trip}/close', [TransportTripsController::class, 'close'])->middleware('role:transport_officer')->name('role.transport.trips.close');
-    Route::post('/dashboard/transport/trips/{trip}/segments', [TransportTripSegmentsController::class, 'store'])->middleware('role:transport_officer')->name('role.transport.segments.store');
-    Route::get('/dashboard/transport/movements', [TransportMovementsController::class, 'index'])->middleware('role:transport_officer|movement_manager|movement_editor|movement_viewer|super_admin')->name('role.transport.movements.index');
-    Route::get('/dashboard/transport/movements/create', [TransportMovementsController::class, 'create'])->middleware('role:transport_officer|movement_manager|movement_editor|super_admin')->name('role.transport.movements.create');
-    Route::post('/dashboard/transport/movements', [TransportMovementsController::class, 'store'])->middleware('role:transport_officer|movement_manager|movement_editor|super_admin')->name('role.transport.movements.store');
-    Route::get('/dashboard/transport/movements/{movementDay}', [TransportMovementsController::class, 'show'])->middleware('role:transport_officer|movement_manager|movement_editor|movement_viewer|super_admin')->name('role.transport.movements.show');
-    Route::get('/dashboard/transport/movements/{movementDay}/edit', [TransportMovementsController::class, 'edit'])->middleware('role:transport_officer|movement_manager|movement_editor|super_admin')->name('role.transport.movements.edit');
-    Route::put('/dashboard/transport/movements/{movementDay}', [TransportMovementsController::class, 'update'])->middleware('role:transport_officer|movement_manager|movement_editor|super_admin')->name('role.transport.movements.update');
-    Route::delete('/dashboard/transport/movements/{movementDay}', [TransportMovementsController::class, 'destroy'])->middleware('role:transport_officer|movement_manager|super_admin')->name('role.transport.movements.destroy');
-    Route::put('/dashboard/transport/segments/{tripSegment}', [TransportTripSegmentsController::class, 'update'])->middleware('role:transport_officer')->name('role.transport.segments.update');
-    Route::delete('/dashboard/transport/segments/{tripSegment}', [TransportTripSegmentsController::class, 'destroy'])->middleware('role:transport_officer')->name('role.transport.segments.destroy');
-    Route::post('/dashboard/transport/trips/{trip}/rounds', [TransportTripRoundsController::class, 'store'])->middleware('role:transport_officer')->name('role.transport.rounds.store');
-    Route::put('/dashboard/transport/rounds/{tripRound}', [TransportTripRoundsController::class, 'update'])->middleware('role:transport_officer')->name('role.transport.rounds.update');
-    Route::delete('/dashboard/transport/rounds/{tripRound}', [TransportTripRoundsController::class, 'destroy'])->middleware('role:transport_officer')->name('role.transport.rounds.destroy');
-    Route::get('/dashboard/transport', [TransportOfficerDashboardController::class, 'index'])->middleware('role:transport_officer')->name('role.transport_officer.dashboard');
+    // The legacy transport URLs (/dashboard/transport*) and their redirects were removed in Movement Phase 10 (D23,
+    // Revision 19): they return 404. The Movement module lives under /dashboard/movement (routes/movement.php).
     // KPI Guide (Phase 6): definitions only, no data → authenticated users.
     Route::get('/dashboard/kpi/guide', [KpiGuideController::class, 'index'])->name('kpi.guide');
     // KPI section (Phases 3–6). Branch scope is enforced by App\Services\Kpi\KpiScope.
@@ -448,7 +407,6 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/dashboard/reports/monthly', '/dashboard/reports/overview')->name('role.reports.monthly.index');
     Route::get('/dashboard/reports/finance', [FinanceReportsController::class, 'index'])->middleware('role_or_permission:reports_viewer|followup_officer|super_admin|reports.view')->name('role.reports.finance.index');
     Route::get('/dashboard/reports/maintenance', [MaintenanceReportsController::class, 'index'])->middleware('role_or_permission:reports_viewer|followup_officer|super_admin|reports.view')->name('role.reports.maintenance.index');
-    Route::get('/dashboard/reports/transport', [TransportReportsController::class, 'index'])->middleware('role_or_permission:reports_viewer|followup_officer|super_admin|reports.view')->name('role.reports.transport.index');
     Route::get('/dashboard/reports/kpis', [MonthlyKpisController::class, 'index'])->middleware('role_or_permission:reports_viewer|followup_officer|super_admin|kpi.view')->name('role.reports.kpis.index');
 
     // Retired Enterprise Analytics URLs (Phase 2/6): kept as redirects to their KPI replacements for bookmarks.
@@ -468,4 +426,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/staff/agenda', [StaffAgendaController::class, 'index'])->middleware('role:staff')->name('role.staff.agenda.index');
     Route::get('/dashboard/staff/activities', [StaffMonthlyActivitiesController::class, 'index'])->middleware('role:staff')->name('role.staff.activities.index');
     Route::redirect('/dashboard/staff', '/dashboard')->name('role.staff.dashboard'); // Phase 2: retired orphan launcher dashboard
+
+    // Movement module routes (plan D14): /dashboard/movement, names movement.*.
+    require __DIR__.'/movement.php';
 });

@@ -15,10 +15,10 @@ use App\Modules\Events\Models\MonthlyPlanDeleteRequest;
 use App\Modules\Events\Models\MonthlyPlanEditRequest;
 use App\Models\Payment;
 use App\Models\Setting;
-use App\Models\Trip;
 use App\Models\User;
-use App\Models\Vehicle;
 use App\Models\WorkflowInstance;
+use App\Modules\Movement\Models\Trip as MovementTrip;
+use App\Modules\Movement\Models\Vehicle as MovementVehicle;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 
@@ -193,7 +193,8 @@ class AdminReportsService
         return [
             'branches' => Branch::count(),
             'users' => User::count(),
-            'vehicles' => Vehicle::count(),
+            'vehicles' => MovementVehicle::count(), // Movement fleet since 5B (plan Revision 6 item 7); key unchanged
+            'trips' => MovementTrip::count(), // Movement trips (plan §17.1, Phase 9C)
         ];
     }
 
@@ -223,7 +224,6 @@ class AdminReportsService
             'monthly_activities' => MonthlyActivity::count(),
             'bookings' => Booking::count(),
             'maintenance_requests' => MaintenanceRequest::count(),
-            'trips' => Trip::count(),
         ];
     }
 

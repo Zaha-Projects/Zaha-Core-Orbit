@@ -54,9 +54,4 @@ class Branch extends Model
     {
         return $this->hasMany(MaintenanceRequest::class);
     }
-
-    public function vehicles()
-    {
-        return $this->hasMany(Vehicle::class);
-    }
 }

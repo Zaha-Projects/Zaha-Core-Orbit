@@ -67,12 +67,9 @@ class SiteRoleGuideController extends Controller
             'communication_head' => ['icon' => 'fa-bullhorn', 'category' => 'support', 'accent' => 'orange'],
             'finance_officer' => ['icon' => 'fa-wallet', 'category' => 'support', 'accent' => 'emerald'],
             'maintenance_officer' => ['icon' => 'fa-screwdriver-wrench', 'category' => 'support', 'accent' => 'amber'],
-            'transport_officer' => ['icon' => 'fa-truck-fast', 'category' => 'support', 'accent' => 'blue'],
             'reports_viewer' => ['icon' => 'fa-chart-column', 'category' => 'review', 'accent' => 'indigo'],
             'staff' => ['icon' => 'fa-user', 'category' => 'operations', 'accent' => 'slate'],
             'movement_manager' => ['icon' => 'fa-route', 'category' => 'support', 'accent' => 'cyan'],
-            'movement_editor' => ['icon' => 'fa-pen-to-square', 'category' => 'support', 'accent' => 'sky'],
-            'movement_viewer' => ['icon' => 'fa-map-location-dot', 'category' => 'support', 'accent' => 'stone'],
             'default' => ['icon' => 'fa-id-badge', 'category' => 'operations', 'accent' => 'blue'],
         ];
     }
@@ -81,7 +78,7 @@ class SiteRoleGuideController extends Controller
     {
         $relations = ['routes' => ['role.relations.*', 'events.ramadan.*', 'events.bazaars.*'], 'controllers' => ['Agenda controllers', 'MonthlyActivities controllers', 'Ramadan controllers', 'BazaarController']];
         $followup = ['routes' => ['followup.*', 'evaluations.*', 'events.ramadan.iftars.monitoring.*', 'events.bazaars.*'], 'controllers' => ['FollowupWorkspaceController', 'ActivityEvaluationsController', 'RamadanIftarMonitoringController', 'BazaarController']];
-        $transport = ['routes' => ['role.transport.*'], 'controllers' => ['Transport controllers', 'TripSegmentsController', 'TripRoundsController']];
+        $transport = ['routes' => ['role.transport.*'], 'controllers' => ['Transport controllers']];
 
         return [
             'super_admin' => ['routes' => ['role.super_admin.*', 'events.ramadan.admin.*', 'evaluation.*'], 'controllers' => ['Access controllers', 'Admin Ramadan controllers', 'ReportsController']],
@@ -94,7 +91,7 @@ class SiteRoleGuideController extends Controller
             'communication_head' => ['routes' => ['role.programs.communications_requests.*'], 'controllers' => ['CommunicationsRequestsController']],
             'finance_officer' => ['routes' => ['role.finance.*'], 'controllers' => ['Finance controllers']],
             'maintenance_officer' => ['routes' => ['role.maintenance.*'], 'controllers' => ['Maintenance controllers']],
-            'transport_officer' => $transport, 'movement_manager' => $transport, 'movement_editor' => $transport, 'movement_viewer' => $transport,
+            'movement_manager' => $transport,
             'reports_viewer' => ['routes' => ['role.reports.*'], 'controllers' => ['Reports controllers']],
             'staff' => ['routes' => ['role.staff.*'], 'controllers' => ['StaffAgendaController', 'StaffMonthlyActivitiesController']],
         ];

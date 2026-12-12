@@ -60,10 +60,6 @@
         || $user->canAny(['users.view', 'roles.view', 'workflows.manage', 'branches.manage'])
     );
     $canAccessMaintenanceSidebar = $user && ($user->hasRole('maintenance_officer') || request()->routeIs('role.maintenance.*'));
-    $canAccessTransportSidebar = $user && (
-        $user->hasAnyRole(['transport_officer', 'movement_manager', 'movement_editor', 'movement_viewer', 'super_admin'])
-        || request()->routeIs('role.transport.*')
-    );
     // Phase 2: only operational reports remain here; the KPI section arrives in Phase 3.
     $canAccessReportPages = $user && (
         $user->hasAnyRole(['reports_viewer', 'followup_officer', 'super_admin'])
@@ -122,6 +118,7 @@
             @if ($canAccessKpiSection)
                 @include('layouts.app.partials.kpi-navigation', ['showOperationalReports' => $canAccessReportPages, 'kpiMenuId' => 'kpiMenuFollowup'])
             @endif
+            @include('layouts.app.partials.movement-navigation', ['movementMenuId' => 'movementMenuFollowup'])
             <li class="side-item {{ request()->routeIs('directory.users.*') ? 'selected' : '' }}"><a href="{{ route('directory.users.index') }}"><i class="fas fa-address-book"></i><span>{{ __('evaluation.followup.sidebar.user_directory') }}</span></a></li>
             <li class="side-item {{ request()->routeIs('profile.*') ? 'selected' : '' }}"><a href="{{ route('profile.show') }}"><i class="fas fa-user"></i><span>{{ __('evaluation.followup.sidebar.profile') }}</span></a></li>
             <li class="side-item {{ request()->routeIs('site-guide.*') ? 'selected' : '' }}"><a href="{{ route('site-guide.index') }}"><i class="fas fa-book-open"></i><span>دليل الموقع</span></a></li>
@@ -230,12 +227,8 @@
                 <li class="side-item {{ request()->routeIs('role.maintenance.approvals.*') ? 'selected' : '' }}"><a href="{{ route('role.maintenance.approvals.index') }}"><i class="fas fa-clipboard-check"></i><span>{{ __('app.roles.maintenance.approvals.title') }}</span></a></li>
             @endif
 
-            @if ($canAccessTransportSidebar)
-                <li class="side-item {{ request()->routeIs('role.transport.vehicles.*') ? 'selected' : '' }}"><a href="{{ route('role.transport.vehicles.index') }}"><i class="fas fa-truck"></i><span>{{ __('app.roles.transport.vehicles.title') }}</span></a></li>
-                <li class="side-item {{ request()->routeIs('role.transport.drivers.*') ? 'selected' : '' }}"><a href="{{ route('role.transport.drivers.index') }}"><i class="fas fa-id-card"></i><span>{{ __('app.roles.transport.drivers.title') }}</span></a></li>
-                <li class="side-item {{ request()->routeIs('role.transport.trips.*') ? 'selected' : '' }}"><a href="{{ route('role.transport.trips.index') }}"><i class="fas fa-route"></i><span>{{ __('app.roles.transport.trips.title') }}</span></a></li>
-                <li class="side-item {{ request()->routeIs('role.transport.movements.*') ? 'selected' : '' }}"><a href="{{ route('role.transport.movements.index') }}"><i class="fas fa-map-location-dot"></i><span>{{ __('app.roles.transport.movements.title') }}</span></a></li>
-            @endif
+            @include('layouts.app.partials.movement-navigation')
+
 
             @if ($canAccessKpiSection)
                 @include('layouts.app.partials.kpi-navigation', ['showOperationalReports' => $canAccessReportPages && ! $isRelationsManagerSidebar])
@@ -243,7 +236,6 @@
                 <li class="side-item {{ request()->routeIs('role.reports.index') ? 'selected' : '' }}"><a href="{{ route('role.reports.index') }}"><i class="fas fa-chart-simple"></i><span>{{ __('app.roles.reports.title') }}</span></a></li>
                 <li class="side-item {{ request()->routeIs('role.reports.finance.*') ? 'selected' : '' }}"><a href="{{ route('role.reports.finance.index') }}"><i class="fas fa-money-bill-trend-up"></i><span>{{ __('app.roles.reports.finance.title') }}</span></a></li>
                 <li class="side-item {{ request()->routeIs('role.reports.maintenance.*') ? 'selected' : '' }}"><a href="{{ route('role.reports.maintenance.index') }}"><i class="fas fa-toolbox"></i><span>{{ __('app.roles.reports.maintenance.title') }}</span></a></li>
-                <li class="side-item {{ request()->routeIs('role.reports.transport.*') ? 'selected' : '' }}"><a href="{{ route('role.reports.transport.index') }}"><i class="fas fa-truck-fast"></i><span>{{ __('app.roles.reports.transport.title') }}</span></a></li>
             @endif
 
             @include('layouts.app.partials.workflow-auto-approval-toggle', ['variant' => 'original'])
