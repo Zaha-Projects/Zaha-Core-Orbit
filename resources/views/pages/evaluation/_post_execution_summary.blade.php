@@ -9,6 +9,7 @@
                 <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.post.satisfaction_percent') }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->satisfaction_percent) }}</span></div></div>
                 <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.post.suitable_attendance_percent') }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->suitable_attendance_percent) }}</span><small class="d-block text-muted">{{ $evaluation->suitable_attendance_count ?? '—' }} / {{ $evaluation->total_attendance_count ?? '—' }}</small></div></div>
                 <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.post.departments_percent') }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->departments_percent) }}</span></div></div>
+                <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.post.impact_percent') }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->impact_percent) }}</span>@if (filled($evaluation->impact_notes))<small class="d-block text-muted">{{ $evaluation->impact_notes }}</small>@endif</div></div>
             </div>
 
             @if ($postExecutionSummary['satisfaction'] !== [])

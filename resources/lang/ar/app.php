@@ -710,8 +710,6 @@ return [
                     'letter_reason' => 'سبب المخاطبة',
                     'reschedule_reason' => 'سبب التعديل',
                     'relations_reschedule_approve' => 'اعتماد العلاقات على التعديل',
-                    'audience_satisfaction' => 'رضى الجمهور %',
-                    'event_evaluation' => 'تقييم الفعالية %',
                 ],
                 'errors' => [
                     'center_branch_mismatch' => 'المركز المختار لا يتبع الفرع المحدد.',

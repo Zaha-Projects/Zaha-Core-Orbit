@@ -100,6 +100,24 @@
     </div>
 </section>
 
+<section class="card border-0 shadow-sm mt-4" data-post-execution="impact">
+    <div class="card-header bg-transparent">
+        <h2 class="h5 fw-bold mb-1"><i class="fas fa-seedling me-1" aria-hidden="true"></i> {{ __('evaluation.post.impact_title') }}</h2>
+        <p class="small text-muted mb-0">{{ __('evaluation.post.impact_help') }}</p>
+    </div>
+    <div class="card-body row g-3">
+        <div class="col-md-4">
+            <label class="form-label" for="impact-percent">{{ __('evaluation.post.impact_percent') }} <span class="text-danger">*</span></label>
+            <input id="impact-percent" type="number" min="0" max="100" step="0.01" required class="form-control @error('impact.percent') is-invalid @enderror" name="impact[percent]" value="{{ old('impact.percent') }}">
+            @error('impact.percent')<div class="invalid-feedback">{{ $message }}</div>@enderror
+        </div>
+        <div class="col-md-8">
+            <label class="form-label" for="impact-notes">{{ __('evaluation.post.impact_notes') }}</label>
+            <input id="impact-notes" type="text" maxlength="1000" class="form-control" name="impact[notes]" value="{{ old('impact.notes') }}">
+        </div>
+    </div>
+</section>
+
 <section class="card border-0 shadow-sm mt-4" data-post-execution="departments">
     <div class="card-header bg-transparent">
         <h2 class="h5 fw-bold mb-1"><i class="fas fa-sitemap me-1" aria-hidden="true"></i> {{ __('evaluation.post.departments_title') }}</h2>

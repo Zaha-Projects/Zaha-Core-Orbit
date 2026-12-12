@@ -6,6 +6,7 @@ use App\Modules\Events\Models\AgendaApproval;
 use App\Modules\Events\Support\EventAggregateIdentity;
 use App\Modules\Events\Support\EventRequestModelIdentity;
 use App\Modules\Events\Models\AgendaEvent;
+use App\Models\ActivityEvaluation;
 use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\DonationCash;
@@ -252,18 +253,12 @@ class AdminReportsService
 
         $securedCount = 0;
         $notSecuredCount = 0;
-        $scores = [];
-
         foreach ($activitiesWithNeedsFollowup as $activity) {
             foreach ((array) $activity->execution_needs_followup as $row) {
                 if (($row['status'] ?? null) === 'secured') {
                     $securedCount++;
                 } elseif (($row['status'] ?? null) === 'not_secured') {
                     $notSecuredCount++;
-                }
-
-                if (isset($row['effectiveness_score']) && $row['effectiveness_score'] !== null && $row['effectiveness_score'] !== '') {
-                    $scores[] = (float) $row['effectiveness_score'];
                 }
             }
         }
@@ -273,7 +268,8 @@ class AdminReportsService
             'with_followup' => $activitiesWithNeedsFollowup->count(),
             'secured_count' => $securedCount,
             'not_secured_count' => $notSecuredCount,
-            'avg_effectiveness' => count($scores) > 0 ? round(array_sum($scores) / count($scores), 2) : null,
+            // Internal departments evaluation (post-execution evaluation), 0–100.
+            'avg_departments_percent' => ($avg = ActivityEvaluation::query()->whereNotNull('departments_percent')->avg('departments_percent')) !== null ? round((float) $avg, 2) : null,
         ];
     }
 

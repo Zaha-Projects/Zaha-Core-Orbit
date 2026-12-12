@@ -132,11 +132,7 @@ class MonthlyActivity extends Model
         'attendance_gap',
         'attendance_percentage',
         'attendance_notes',
-        'audience_satisfaction_percent',
         'evaluation_score',
-        'evaluation_reason',
-        'evaluation_assigned_user_id',
-        'evaluation_assigned_at',
         'media_coverage',
         'needs_media_coverage',
         'media_coverage_notes',
@@ -199,7 +195,6 @@ class MonthlyActivity extends Model
         'modified_proposed_date' => 'date',
         'rescheduled_date' => 'date',
         'actual_date' => 'date',
-        'evaluation_assigned_at' => 'datetime',
         'lock_at' => 'datetime',
         'is_official' => 'boolean',
         'time_from' => 'datetime:H:i',
@@ -478,11 +473,6 @@ class MonthlyActivity extends Model
     }
 
 
-    public function evaluationAssignee()
-    {
-        return $this->belongsTo(User::class, 'evaluation_assigned_user_id');
-    }
-
     public function scopeNotArchived($query)
     {
         return $query->where('is_archived', false);
@@ -669,16 +659,6 @@ class MonthlyActivity extends Model
             ->withPivotValue('subject_type', EventSubjectTypes::MONTHLY_ACTIVITY)
             ->withPivot('custom_text', 'amount')
             ->withTimestamps();
-    }
-
-    public function evaluationResponses()
-    {
-        return $this->hasMany(MonthlyActivityEvaluationResponse::class);
-    }
-
-    public function followups()
-    {
-        return $this->hasMany(MonthlyActivityFollowup::class);
     }
 
     public function postExecutionVerifications()

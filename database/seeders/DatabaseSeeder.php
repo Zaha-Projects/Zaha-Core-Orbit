@@ -16,7 +16,6 @@ class DatabaseSeeder extends Seeder
         $this->call(DepartmentSeeder::class);
         $this->call(DepartmentUnitSeeder::class);
         $this->call(VisualIdentitySeeder::class);
-        $this->call(EvaluationQuestionSeeder::class);
         $this->call(ZahaTimeOptionSeeder::class);
 
         $this->call(RolePermissionSeeder::class);

@@ -56,6 +56,10 @@ class PostExecutionEvaluationService
             'departments' => ['required', 'array'],
             'conformity' => ['required', 'array'],
             'conformity.notes' => ['nullable', 'string', 'max:1000'],
+            // Impact is entered manually until its formula is defined.
+            'impact' => ['required', 'array'],
+            'impact.percent' => ['required', 'numeric', 'between:0,100'],
+            'impact.notes' => ['nullable', 'string', 'max:1000'],
         ];
 
         foreach ($this->conformityItems() as $key => $item) {
@@ -89,6 +93,7 @@ class PostExecutionEvaluationService
     {
         $attributes = [
             'attendance.total' => 'عدد الحضور الكلي',
+            'impact.percent' => 'نسبة الأثر',
             'attendance.suitable' => 'عدد الحضور الملائم للفئة المستهدفة',
         ];
         foreach ($this->conformityItems() as $key => $item) {
@@ -161,6 +166,8 @@ class PostExecutionEvaluationService
             $conformity["{$key}_conformity"] = $option;
             $conformity["{$key}_conformity_score"] = (float) $item['options'][$option]['score'];
         }
+        $conformity['impact_percent'] = is_numeric(Arr::get($input, 'impact.percent')) ? round((float) Arr::get($input, 'impact.percent'), 2) : null;
+        $conformity['impact_notes'] = filled(Arr::get($input, 'impact.notes')) ? trim((string) Arr::get($input, 'impact.notes')) : null;
         $conformity['conformity_notes'] = filled(Arr::get($input, 'conformity.notes')) ? trim((string) Arr::get($input, 'conformity.notes')) : null;
 
         return [
@@ -304,7 +311,7 @@ class PostExecutionEvaluationService
         }
 
         return [
-            'has_data' => $satisfaction !== [] || $departments !== [] || $conformity !== [] || $evaluation->total_attendance_count !== null,
+            'has_data' => $satisfaction !== [] || $departments !== [] || $conformity !== [] || $evaluation->total_attendance_count !== null || $evaluation->impact_percent !== null,
             'conformity' => $conformity,
             'conformity_notes' => $evaluation->conformity_notes,
             'satisfaction' => $satisfaction,

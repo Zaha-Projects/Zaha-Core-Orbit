@@ -94,7 +94,7 @@ class ActivityEvaluationService
             if ($postExecution !== null) {
                 app(PostExecutionEvaluationService::class)->persist($evaluation, $activity, $postExecution, $user);
             }
-            $activity->update(['status' => 'evaluated', 'lifecycle_status' => 'Evaluated', 'evaluation_score' => $evaluation->normalized_score]);
+            $activity->update(['status' => 'evaluated', 'lifecycle_status' => 'Evaluated', 'evaluation_score' => round((float) $evaluation->normalized_score * 10, 2)]); // percentage (0–100); normalized_score stays 1–10
             AuditLog::create(['user_id' => $user->id, 'action' => 'activity_evaluated', 'module' => 'evaluation', 'entity_type' => MonthlyActivity::class, 'entity_id' => $activity->id, 'old_values' => ['status' => $activity->getOriginal('status')], 'new_values' => ['status' => 'evaluated', 'score' => $evaluation->normalized_score]]);
             $relationsUsers = User::role(['relations_officer', 'relations_manager'])->where(function ($query) use ($activity) {
                 $query->where('branch_id', $activity->branch_id)->orWhereHas('assignedBranches', fn ($branchQuery) => $branchQuery->where('branches.id', $activity->branch_id));

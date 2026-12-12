@@ -122,9 +122,6 @@ class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
         $supervisor = User::factory()->create(['branch_id' => $branch->id]);
         $supervisor->assignRole('supervisor');
 
-        $evaluationOfficer = User::factory()->create(['branch_id' => $branch->id, 'status' => 'active']);
-        $evaluationOfficer->assignRole('evaluation_officer');
-
         $this->actingAs($supervisor)
             ->patch(route('role.relations.activities.close', $activity), $postExecutionPayload)
             ->assertRedirect(route('role.relations.activities.index'));
@@ -132,7 +129,8 @@ class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
         $activity->refresh();
 
         $this->assertSame('closed', $activity->status);
-        $this->assertSame($evaluationOfficer->id, $activity->evaluation_assigned_user_id);
+        // The legacy evaluation assignment is gone; evaluation happens in the evaluation workflow.
+        $this->assertNull($activity->evaluation_assigned_user_id);
     }
 
     private function relationsOfficer(): User

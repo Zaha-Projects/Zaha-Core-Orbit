@@ -21,7 +21,6 @@ use App\Modules\Events\Http\Controllers\Admin\RamadanPeriodController;
 use App\Modules\Events\Http\Controllers\Admin\RamadanGuidanceAdminController;
 use App\Modules\Events\Http\Controllers\Admin\MobilizationMethodController;
 use App\Modules\Events\Http\Controllers\Admin\RamadanDashboardSettingController;
-use App\Http\Controllers\Roles\SuperAdmin\EvaluationAssignmentsController as SuperAdminEvaluationAssignmentsController;
 use App\Http\Controllers\Web\Access\BranchesController as SuperAdminBranchesManagementController;
 use App\Http\Controllers\Roles\TransportOfficer\DashboardController as TransportOfficerDashboardController;
 use App\Http\Controllers\Web\Agenda\AgendaEventsController as RelationsAgendaEventsController;
@@ -210,8 +209,6 @@ Route::middleware('auth')->group(function () {
     Route::delete('/dashboard/admin/site-settings/cache/report', [SuperAdminSiteSettingsController::class, 'deleteReportCache'])->middleware('role:super_admin')->name('role.super_admin.site_settings.cache.delete');
     Route::delete('/dashboard/admin/site-settings/cache/application', [SuperAdminSiteSettingsController::class, 'clearApplicationCache'])->middleware('role:super_admin')->name('role.super_admin.site_settings.cache.clear_all');
     Route::get('/dashboard/admin/monthly-activities/change-requests/reports', [MonthlyActivityReportsController::class, 'changeRequestReports'])->middleware('role:super_admin|admin')->name('role.super_admin.monthly_activities.change_requests.reports');
-    Route::get('/dashboard/admin/evaluation-assignments', [SuperAdminEvaluationAssignmentsController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.evaluation_assignments.index');
-    Route::put('/dashboard/admin/evaluation-assignments/{user}', [SuperAdminEvaluationAssignmentsController::class, 'update'])->middleware('role:super_admin')->name('role.super_admin.evaluation_assignments.update');
     Route::get('/dashboard/admin/roles', [SuperAdminRolesManagementController::class, 'index'])->middleware('role_or_permission:super_admin|roles.view')->name('role.super_admin.roles');
     Route::post('/dashboard/admin/roles', [SuperAdminRolesManagementController::class, 'store'])->middleware('role_or_permission:super_admin|roles.manage')->name('role.super_admin.roles.store');
     Route::put('/dashboard/admin/roles/{role}', [SuperAdminRolesManagementController::class, 'update'])->middleware('role_or_permission:super_admin|roles.manage')->name('role.super_admin.roles.update');
@@ -237,8 +234,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/admin/events-lookups', [EventLookupsController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.index');
     Route::post('/dashboard/admin/events-lookups/departments', [EventLookupsController::class, 'storeDepartment'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.departments.store');
     Route::put('/dashboard/admin/events-lookups/departments/{department}', [EventLookupsController::class, 'updateDepartment'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.departments.update');
-    Route::post('/dashboard/admin/events-lookups/evaluation-questions', [EventLookupsController::class, 'storeEvaluationQuestion'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.evaluation_questions.store');
-    Route::put('/dashboard/admin/events-lookups/evaluation-questions/{evaluationQuestion}', [EventLookupsController::class, 'updateEvaluationQuestion'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.evaluation_questions.update');
     Route::post('/dashboard/admin/events-lookups/department-units', [EventLookupsController::class, 'storeDepartmentUnit'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.department_units.store');
     Route::put('/dashboard/admin/events-lookups/department-units/{departmentUnit}', [EventLookupsController::class, 'updateDepartmentUnit'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.department_units.update');
     Route::post('/dashboard/admin/events-lookups/event-categories', [EventLookupsController::class, 'storeEventCategory'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.event_categories.store');

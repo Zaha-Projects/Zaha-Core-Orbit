@@ -121,7 +121,7 @@ class BranchScorecardTest extends TestCase
             'post_execution_payload' => ['teams' => [['planned_members_count' => 4, 'actual_attendance_count' => 4]]],
         ]);
         $a->targetGroups()->attach([$groups[0]->id, $groups[1]->id]);
-        $this->evaluate($a, ['satisfaction_percent' => 90, 'suitable_attendance_percent' => 80, 'departments_percent' => 100]);
+        $this->evaluate($a, ['satisfaction_percent' => 90, 'suitable_attendance_percent' => 80, 'departments_percent' => 100, 'impact_percent' => 70]);
         PreEvaluation::create(['subject_type' => 'monthly_activity', 'subject_id' => $a->id, 'branch_id' => $this->alpha->id, 'match_percent' => 80, 'target_group_fit' => 100, 'goals_fit' => 75, 'submitted_at' => now()]);
 
         // Beta: outside the agenda and the center, half attendance, rated 7/10.
@@ -157,7 +157,8 @@ class BranchScorecardTest extends TestCase
         $this->assertEquals(100.0, $alpha['beneficiaries']['score']);
         $this->assertEquals(50.0, $beta['beneficiaries']['score']);
         $this->assertEquals(90.0, $alpha['satisfaction']['score']);
-        $this->assertNull($alpha['impact']['score']);
+        $this->assertEquals(70.0, $alpha['impact']['score']);
+        $this->assertNull($beta['impact']['score']);
         $this->assertNull($alpha['high_rated_outside_agenda']['score']);
         $this->assertEquals(0.0, $beta['high_rated_outside_agenda']['score']); // 7/10 = 70% < 80%
 

@@ -165,7 +165,7 @@ class BranchScorecardService
             'community_inclusion' => $this->communityInclusion($activities, $activeGroups),
             'beneficiaries' => $this->beneficiaries($activities),
             'satisfaction' => $this->satisfaction($activities),
-            'impact' => $none('بانتظار تعريف المؤشر'),
+            'impact' => $this->impact($activities),
             'high_rated_outside_agenda' => $this->highRated($activities),
             'self_sufficiency' => $this->selfSufficiency($activities),
         ];
@@ -260,6 +260,17 @@ class BranchScorecardService
         $values = $activities->map(fn ($a) => $a->activityEvaluation?->satisfaction_percent)->filter(fn ($v) => $v !== null)->map(fn ($v) => (float) $v)->all();
 
         return ['score' => $this->avg($values), 'note' => count($values).' فعالية مقيّمة', 'parts' => []];
+    }
+
+    /**
+     * Impact is entered manually per activity (post-execution evaluation)
+     * until its formula is defined; the branch value is the average.
+     */
+    private function impact(Collection $activities): array
+    {
+        $values = $activities->map(fn ($a) => $a->activityEvaluation?->impact_percent)->filter(fn ($v) => $v !== null)->map(fn ($v) => (float) $v)->all();
+
+        return ['score' => $this->avg($values), 'note' => count($values).' فعالية — إدخال يدوي مؤقت', 'parts' => []];
     }
 
     private function highRated(Collection $activities): array

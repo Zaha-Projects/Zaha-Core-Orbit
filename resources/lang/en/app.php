@@ -711,8 +711,6 @@ return [
                     'letter_reason' => 'Letter reason',
                     'reschedule_reason' => 'Reschedule reason',
                     'relations_reschedule_approve' => 'Relations approval for reschedule',
-                    'audience_satisfaction' => 'Audience satisfaction %',
-                    'event_evaluation' => 'Event evaluation %',
                 ],
                 'errors' => [
                     'center_branch_mismatch' => 'Selected center does not belong to selected branch.',

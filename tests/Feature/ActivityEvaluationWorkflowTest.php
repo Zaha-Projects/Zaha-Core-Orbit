@@ -194,6 +194,7 @@ class ActivityEvaluationWorkflowTest extends TestCase
             ],
             'attendance' => ['total' => 25, 'suitable' => 20],
             'conformity' => ['location' => 'as_planned', 'target_group' => 'as_planned'],
+            'impact' => ['percent' => 70],
             'departments' => collect(config('evaluation.departments'))
                 ->flatMap(fn ($department) => array_keys($department['items']))
                 ->mapWithKeys(fn ($code) => [$code => ['option' => 'not_applicable']])

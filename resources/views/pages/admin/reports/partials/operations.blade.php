@@ -20,7 +20,7 @@
                 <li class="list-group-item d-flex justify-content-between"><span>أنشطة فيها متابعة بعد التنفيذ</span><strong>{{ $reportData['execution_needs']['with_followup'] }}</strong></li>
                 <li class="list-group-item d-flex justify-content-between"><span>احتياجات تم تأمينها</span><strong>{{ $reportData['execution_needs']['secured_count'] }}</strong></li>
                 <li class="list-group-item d-flex justify-content-between"><span>احتياجات لم يتم تأمينها</span><strong>{{ $reportData['execution_needs']['not_secured_count'] }}</strong></li>
-                <li class="list-group-item d-flex justify-content-between"><span>متوسط فعالية التأمين /10</span><strong>{{ $reportData['execution_needs']['avg_effectiveness'] ?? '-' }}</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>متوسط تقييم الأقسام الداخلية %</span><strong>{{ $reportData['execution_needs']['avg_departments_percent'] ?? '-' }}</strong></li>
             </ul>
         </div></div>
     </div>

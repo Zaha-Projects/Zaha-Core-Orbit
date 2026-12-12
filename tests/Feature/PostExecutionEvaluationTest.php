@@ -89,6 +89,7 @@ class PostExecutionEvaluationTest extends TestCase
             ],
             'attendance' => ['total' => 80, 'suitable' => 60],
             'conformity' => ['location' => 'as_planned', 'target_group' => 'partial', 'notes' => 'حضور أطفال مع الأمهات'],
+            'impact' => ['percent' => 65, 'notes' => 'تغير ملحوظ في المهارات'],
             'departments' => $this->departments([
                 'media_coverage' => ['option' => 'yes'],
                 'volunteers_count' => ['option' => 'no'],
@@ -144,6 +145,7 @@ class PostExecutionEvaluationTest extends TestCase
             'location_conformity' => 'as_planned', 'location_conformity_score' => 100,
             'target_group_conformity' => 'partial', 'target_group_conformity_score' => 50,
             'conformity_notes' => 'حضور أطفال مع الأمهات',
+            'impact_percent' => 65, 'impact_notes' => 'تغير ملحوظ في المهارات',
         ]);
     }
 
