@@ -72,7 +72,9 @@ $stages = [
         <div class="col-12"><div class="card"><div class="card-header fw-semibold">{{ __('ramadan_iftars.sections.monitoring') }}</div><ul class="list-group list-group-flush">@forelse($ramadanIftar->monitoringReports as $report)<li class="list-group-item d-flex justify-content-between"><span>{{ app()->getLocale()==='ar' ? optional($report->monitoringMethod)->name_ar : (optional($report->monitoringMethod)->name_en ?: optional($report->monitoringMethod)->name_ar) }}</span><span class="badge bg-secondary">{{ __('ramadan_iftars.statuses.monitoring.'.$report->status) }}</span></li>@empty<li class="list-group-item text-muted">{{ __('ramadan_iftars.empty.monitoring') }}</li>@endforelse</ul></div></div>
     </div>
 </div>
+@push('modals')
 @if($canClose)
 <div class="modal fade" id="closeRamadanIftarModal" tabindex="-1" aria-labelledby="closeRamadanIftarLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h5" id="closeRamadanIftarLabel">{{ __('ramadan_iftars.closure.title') }}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('ramadan_iftars.actions.back') }}"></button></div><div class="modal-body"><p class="fw-semibold">{{ __('ramadan_iftars.closure.ready') }}</p><div class="alert alert-warning mb-0">{{ __('ramadan_iftars.closure.warning') }}</div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ __('ramadan_iftars.actions.back') }}</button><form method="POST" action="{{ route('events.ramadan.iftars.close',$ramadanIftar) }}">@csrf<button class="btn btn-danger"><i class="fas fa-lock me-1" aria-hidden="true"></i>{{ __('ramadan_iftars.actions.confirm_close') }}</button></form></div></div></div></div>
 @endif
+@endpush
 @endsection

@@ -108,8 +108,11 @@ class RamadanIftarCompletionClosureTest extends TestCase
         $supervisor = User::factory()->create(['branch_id' => $iftar->branch_id, 'status' => 'active']);
         $supervisor->assignRole('supervisor');
         $this->approvedReport($iftar, $actor);
-        $this->actingAs($supervisor)->get(route('events.ramadan.iftars.show', $iftar))
-            ->assertOk()->assertSee(__('ramadan_iftars.actions.close'));
+        $html = $this->actingAs($supervisor)->get(route('events.ramadan.iftars.show', $iftar))
+            ->assertOk()->assertSee(__('ramadan_iftars.actions.close'))->getContent();
+        // The confirm dialog renders outside <main>: the Ramadan pages isolate <main>, which would put the
+        // Bootstrap backdrop above the dialog and block its confirm button.
+        $this->assertGreaterThan(strpos($html, '</main>'), strpos($html, 'id="closeRamadanIftarModal"'));
         $this->actingAs($actor)->get(route('events.ramadan.iftars.execution.show', $iftar))
             ->assertOk()->assertDontSee(__('ramadan_iftars.actions.save_actual'));
     }

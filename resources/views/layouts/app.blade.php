@@ -309,6 +309,9 @@
     </div>
 </div>
 
+{{-- Bootstrap modals live outside <main>: a stacking context there (e.g. the Ramadan pages' isolation) would put the backdrop above them. --}}
+@stack('modals')
+
 <form id="localeFormAr" method="POST" action="{{ route('ui.locale', 'ar') }}" class="d-none">@csrf</form>
 <form id="localeFormEn" method="POST" action="{{ route('ui.locale', 'en') }}" class="d-none">@csrf</form>
 <form id="themeFormLight" method="POST" action="{{ route('ui.theme', 'light') }}" class="d-none">@csrf</form>
