@@ -129,6 +129,9 @@
             <li class="side-item {{ $currentRoute === 'dashboard' ? 'selected' : '' }}">
                 <a href="{{ route('dashboard') }}"><i class="fas fa-gauge-high"></i><span data-i18n="menu_dashboard">{{ __('app.common.dashboard') }}</span></a>
             </li>
+            @can('evaluation.pre.submit')
+                <li class="side-item {{ request()->routeIs('evaluations.pre.*') ? 'selected' : '' }}"><a href="{{ route('evaluations.pre.index') }}"><i class="fas fa-clipboard-list"></i><span>التقييم القبلي</span></a></li>
+            @endcan
             <li class="side-item {{ request()->routeIs('profile.*') ? 'selected' : '' }}">
                 <a href="{{ route('profile.show') }}"><i class="fas fa-user"></i><span>الملف الشخصي</span></a>
             </li>

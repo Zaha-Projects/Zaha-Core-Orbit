@@ -2,7 +2,7 @@
 
 @section('page_title', 'البيانات المرجعية للعلاقات')
 @section('content')
-@php($titles = ['target_groups' => 'الفئات المستهدفة', 'execution_needs' => 'احتياجات التنفيذ', 'event_goals' => 'أهداف إقامة الفعالية'])
+@php($titles = ['target_groups' => 'الفئات المستهدفة', 'execution_needs' => 'احتياجات التنفيذ', 'event_goals' => 'أهداف إقامة الفعالية', 'pre_evaluation_questions' => 'أسئلة التقييم القبلي'])
 <div class="container py-4" dir="rtl">
     <div class="mb-4"><h1 class="h3 mb-1">البيانات المرجعية للعلاقات</h1><p class="text-muted mb-0">إدارة موحدة للفئات المستهدفة واحتياجات التنفيذ وأهداف إقامة الفعالية. عطّل القيم المستخدمة تاريخيًا بدل حذفها.</p></div>
     @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif

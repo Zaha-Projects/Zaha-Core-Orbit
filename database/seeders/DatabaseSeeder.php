@@ -35,6 +35,7 @@ class DatabaseSeeder extends Seeder
          $this->call(FollowupOfficerUsersSeeder::class);
          $this->call(EvaluationOfficerUsersSeeder::class);
          $this->call(ActivityEvaluationFormSeeder::class);
+         $this->call(PreEvaluationQuestionSeeder::class);
 
         $this->call(rightDatabaseSeeder::class);
     }

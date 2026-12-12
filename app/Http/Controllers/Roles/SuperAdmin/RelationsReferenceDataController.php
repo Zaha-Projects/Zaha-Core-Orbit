@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Roles\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Evaluation\Models\PreEvaluationQuestion;
 use App\Modules\Events\Models\EventGoal;
 use App\Modules\Events\Models\ExecutionNeedType;
 use App\Modules\Events\Models\TargetGroup;
@@ -18,6 +19,7 @@ class RelationsReferenceDataController extends Controller
         'target_groups' => TargetGroup::class,
         'execution_needs' => ExecutionNeedType::class,
         'event_goals' => EventGoal::class,
+        'pre_evaluation_questions' => PreEvaluationQuestion::class,
     ];
 
     public function index()
@@ -112,6 +114,11 @@ class RelationsReferenceDataController extends Controller
                 'is_monthly_activity' => ['required', 'boolean'], 'is_ramadan_iftar' => ['required', 'boolean'], 'is_bazaar' => ['required', 'boolean'],
                 'sort_order' => ['required', 'integer', 'min:0'],
             ],
+            'pre_evaluation_questions' => [
+                'code' => $code, 'name' => ['required', 'string', 'max:255'],
+                'execution_need_code' => ['required', 'string', 'max:100', Rule::exists('execution_need_types', 'code')],
+                'is_active' => ['required', 'boolean'], 'sort_order' => ['required', 'integer', 'min:0'],
+            ],
         });
     }
 
@@ -134,6 +141,7 @@ class RelationsReferenceDataController extends Controller
                 || DB::table('ramadan_iftar_attendees')->where('target_group_id', $id)->exists(),
             'execution_needs' => DB::table('subject_execution_needs')->where('execution_need_type_id', $id)->exists(),
             'event_goals' => DB::table('event_goal_selections')->where('event_goal_id', $id)->exists(),
+            'pre_evaluation_questions' => DB::table('pre_evaluation_answers')->where('pre_evaluation_question_id', $id)->exists(),
         };
     }
 

@@ -178,11 +178,12 @@ class PostExecutionEvaluationService
      */
     public function defaults(MonthlyActivity $activity): array
     {
+        $enabledNeeds = $activity->enabledExecutionNeeds();
         $departments = [];
         foreach ($this->departments() as $department) {
             foreach ((array) ($department['items'] ?? []) as $code => $item) {
-                $field = $item['need_field'] ?? null;
-                $departments[$code] = ['option' => $field && ! $activity->{$field} ? self::NOT_APPLICABLE : null];
+                $need = $item['need'] ?? null;
+                $departments[$code] = ['option' => $need && ! array_key_exists($need, $enabledNeeds) ? self::NOT_APPLICABLE : null];
             }
         }
 

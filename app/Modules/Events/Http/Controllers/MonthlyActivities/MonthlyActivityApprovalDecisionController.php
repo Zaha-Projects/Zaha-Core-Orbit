@@ -126,6 +126,7 @@ class MonthlyActivityApprovalDecisionController extends Controller
 
         if ($instance->status === 'approved') {
             $this->publishApprovedLifecycle($monthlyActivity, $lifecycleService);
+            app(\App\Modules\Evaluation\Services\PreEvaluationService::class)->notifyEvaluationOfficers($monthlyActivity->fresh());
         }
 
         $workflowNotifications->approvalDecision(

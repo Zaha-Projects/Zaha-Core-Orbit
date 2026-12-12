@@ -21,6 +21,7 @@ class EvaluationWorkflowPermissionSeeder extends Seeder
             ['name' => 'evaluation.submit_branch', 'module' => 'evaluation', 'action' => 'submit', 'name_ar' => 'تقييم نشاط الفرع', 'name_en' => 'Submit branch activity evaluation'],
             ['name' => 'evaluation.forms.manage', 'module' => 'evaluation', 'action' => 'manage', 'name_ar' => 'إدارة نماذج التقييم', 'name_en' => 'Manage evaluation forms'],
             ['name' => 'evaluation.questions.manage', 'module' => 'evaluation', 'action' => 'manage', 'name_ar' => 'إدارة أسئلة التقييم', 'name_en' => 'Manage evaluation questions'],
+            ['name' => 'evaluation.pre.submit', 'module' => 'evaluation', 'action' => 'submit', 'name_ar' => 'التقييم القبلي للفعاليات', 'name_en' => 'Submit pre-execution evaluations'],
             ['name' => 'evaluation.visibility.manage', 'module' => 'evaluation', 'action' => 'manage', 'name_ar' => 'إدارة ظهور التقييم', 'name_en' => 'Manage evaluation visibility'],
             ['name' => 'post_execution.view_branch', 'module' => 'post_execution', 'action' => 'view', 'name_ar' => 'عرض إكمال ما بعد التنفيذ للفرع', 'name_en' => 'View branch post-execution'],
             ['name' => 'post_execution.view_all', 'module' => 'post_execution', 'action' => 'view_all', 'name_ar' => 'عرض جميع بيانات ما بعد التنفيذ', 'name_en' => 'View all post-execution'],
@@ -72,7 +73,7 @@ class EvaluationWorkflowPermissionSeeder extends Seeder
             'evaluation_officer' => [
                 'agenda.view', 'monthly_activities.view', 'monthly_activities.view_other_branches',
                 'evaluation.view', 'evaluation.view_all', 'post_execution.view_all', 'branches.view.all',
-                'followup.monthly_plans.view',
+                'followup.monthly_plans.view', 'evaluation.pre.submit',
             ],
             'relations_officer' => ['evaluation.view_branch', 'evaluation.visibility.manage'],
             'relations_manager' => [
