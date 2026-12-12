@@ -8,6 +8,7 @@ use App\Modules\Events\Models\Bazaar;
 use App\Modules\Events\Models\CommunityOrganization;
 use App\Modules\Events\Models\EventSubjectTypes;
 use App\Modules\Events\Models\ExecutionNeedType;
+use App\Modules\Events\Models\RamadanIftar;
 use App\Modules\Events\Models\RamadanPeriod;
 use App\Modules\Events\Models\SubjectExecutionNeed;
 use App\Modules\Events\Models\SubjectTargetGroup;
@@ -41,10 +42,28 @@ class EventsGuideDemoSeeder extends Seeder
         $this->call([RamadanIftarStagingSeeder::class]);
 
         $users = $this->users($branch);
+        $this->changeableIftar();
         $this->bazaars($branch, $users);
     }
 
     /** The guide shows the coming Ramadan (1448 AH): 2027-02-08 to 2027-03-09, confirmed and active. */
+    /**
+     * An approved iftar that has not started and has no newer version, so the change-request use case has a source:
+     * the demo set's only such iftar (DEMO-RAMADAN-04) already has a second version. Copies its plan and approval.
+     */
+    private function changeableIftar(): void
+    {
+        $title = '[DEMO-EVENTS] إفطار قابل لطلب تعديل';
+        if (RamadanIftar::query()->where('title', $title)->exists()) {
+            return;
+        }
+        $source = RamadanIftar::query()->where('title', '[DEMO-RAMADAN-04] إفطار الأسرة الداعمة')->firstOrFail();
+        $copy = $source->replicate();
+        $copy->title = $title;
+        $copy->planned_date = $source->planned_date->copy()->addDays(10);
+        $copy->save();
+    }
+
     private function activateRamadan2027(): void
     {
         $period = RamadanPeriod::query()->firstOrCreate(
@@ -134,8 +153,8 @@ class EventsGuideDemoSeeder extends Seeder
         $bazaar->tables()->each(fn ($table) => $table->discounts()->delete());
         $bazaar->tables()->delete();
         $tables = [
-            ['rental_type' => 'individual', 'tenant_name' => 'سلمى أحمد', 'tenant_phone' => '0791000001', 'planned_material_description' => 'مطرزات يدوية', 'planned_rental_amount' => 15],
-            ['rental_type' => 'individual', 'tenant_name' => 'محمود خالد', 'tenant_phone' => '0791000002', 'planned_material_description' => 'حلويات منزلية', 'planned_rental_amount' => 15],
+            ['rental_type' => 'individual', 'renter_entity_type' => 'individual', 'tenant_name' => 'سلمى أحمد', 'tenant_phone' => '0791000001', 'planned_material_description' => 'مطرزات يدوية', 'planned_rental_amount' => 15],
+            ['rental_type' => 'individual', 'renter_entity_type' => 'individual', 'tenant_name' => 'محمود خالد', 'tenant_phone' => '0791000002', 'planned_material_description' => 'حلويات منزلية', 'planned_rental_amount' => 15],
             ['rental_type' => 'organization', 'renter_entity_type' => 'association', 'community_organization_id' => $organization->id, 'planned_material_description' => 'منتجات الجمعية', 'planned_rental_amount' => 25],
         ];
         foreach ($tables as $n => $row) {

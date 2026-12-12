@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
+use App\Models\WorkflowLog;
 use App\Modules\Events\Models\EventGuidanceVersion;
 use App\Modules\Events\Models\EventGuidanceAcknowledgement;
 use App\Modules\Events\Models\EventSubjectTypes;
@@ -186,10 +187,21 @@ class RamadanIftarDemoSeeder extends Seeder
     {
         if (! $status) return;
         $step = $status === 'in_progress' ? $workflow->steps->get(1) : $workflow->steps->first();
-        WorkflowInstance::query()->updateOrCreate(
+        $instance = WorkflowInstance::query()->updateOrCreate(
             ['workflow_id'=>$workflow->id,'entity_type'=>RamadanIftar::class,'entity_id'=>$iftar->id],
             ['current_step_id'=>$status==='approved'?null:optional($step)->id,'status'=>$status,'started_at'=>now(),'completed_at'=>$status==='approved'?now():null]
         );
+
+        // The steps before the current one (all steps once approved) carry an approval, as the workflow's
+        // prerequisite check requires before the next decision.
+        $done = $status === 'approved' ? $workflow->steps : $workflow->steps->filter(fn ($candidate) => $step && $candidate->step_order < $step->step_order);
+        foreach ($done as $doneStep) {
+            $actor = $doneStep->role_id ? User::query()->where('branch_id', self::BRANCH_ID)->whereHas('roles', fn ($q) => $q->whereKey($doneStep->role_id))->value('id') : null;
+            WorkflowLog::query()->firstOrCreate(
+                ['workflow_instance_id'=>$instance->id,'workflow_step_id'=>$doneStep->id,'action'=>'approved'],
+                ['acted_by'=>$actor,'comment'=>'اعتماد تجريبي.','acted_at'=>now()]
+            );
+        }
     }
 
     private function syncNeeds(RamadanIftar $iftar, int $index, string $execution): void
