@@ -149,6 +149,30 @@ class PostExecutionEvaluationTest extends TestCase
         ]);
     }
 
+    public function test_failed_submission_returns_to_the_form_with_errors_and_entered_values(): void
+    {
+        $payload = $this->payload();
+        unset($payload['impact']);
+
+        $this->actingAs($this->officer)
+            ->from(route('evaluations.create', $this->activity))
+            ->followingRedirects()
+            ->post(route('evaluations.store', $this->activity), $payload)
+            ->assertOk()
+            ->assertSee(__('evaluation.validation.fix_errors'))
+            ->assertSee('value="'.$payload['attendance']['suitable'].'"', false);
+    }
+
+    public function test_arabic_counts_use_the_arabic_plural_forms(): void
+    {
+        app()->setLocale('ar');
+
+        $this->assertSame('سؤال واحد', trans_choice('evaluation.form.questions_count', 1, ['count' => 1]));
+        $this->assertSame('سؤالان', trans_choice('evaluation.form.questions_count', 2, ['count' => 2]));
+        $this->assertSame('10 أسئلة', trans_choice('evaluation.form.questions_count', 10, ['count' => 10]));
+        $this->assertSame('13 حقلًا', trans_choice('evaluation.verification.fields_count', 13, ['count' => 13]));
+    }
+
     public function test_required_satisfaction_cannot_be_marked_not_applicable(): void
     {
         $this->actingAs($this->officer)
