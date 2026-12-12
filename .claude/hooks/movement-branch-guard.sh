@@ -4,9 +4,6 @@
 # Exit 0 = allow, exit 2 = block (stderr is shown to Claude).
 set -u
 
-# Migrations dated strictly after this prefix are guarded (plan: protected migration cutoff).
-PROTECTED_CUTOFF="2026_09_10_000100"
-
 payload="$(cat)"
 file_path="$(printf '%s' "$payload" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' 2>/dev/null)"
 [ -z "$file_path" ] && exit 0
@@ -27,19 +24,17 @@ case "$rel" in
   app/Modules/Movement/*|routes/movement.php|docs/movement-module-implementation-plan.md) guarded=1 ;;
   # Plan-discipline rules, skills, hooks and Claude settings.
   CLAUDE.md|.claude/*) guarded=1 ;;
-  # Seeders that own Movement roles/permissions.
-  database/seeders/Movement*|database/seeders/RolesSeeder.php|database/seeders/rightDatabaseSeeder.php) guarded=1 ;;
+  # Movement seeders. The shared RolesSeeder/rightDatabaseSeeder are not guarded (plan Revision 21), but their
+  # Movement lines still change only through a plan revision.
+  database/seeders/Movement*) guarded=1 ;;
   # Artisan commands, config and tests.
   app/Console/Commands/Movement*|config/movement.php) guarded=1 ;;
   tests/*/Movement*|tests/Feature/DropLegacyFleetTripTablesMigrationTest.php) guarded=1 ;;
-  # Any database file named after the module.
+  # Any database file named after the module (every Movement migration). Other migrations are not guarded
+  # (plan Revision 21 removed the date cutoff).
   database/*movement*|database/*Movement*) guarded=1 ;;
-  # Migrations dated after the protected cutoff (includes the Phase 1 legacy drop migration).
-  database/migrations/[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]_*)
-    stamp="${rel#database/migrations/}"
-    stamp="${stamp:0:17}"
-    [[ "$stamp" > "$PROTECTED_CUTOFF" ]] && guarded=1
-    ;;
+  # The Movement migrations that drop the legacy transport tables.
+  database/migrations/*_drop_legacy_*) guarded=1 ;;
 esac
 [ "$guarded" -eq 0 ] && exit 0
 

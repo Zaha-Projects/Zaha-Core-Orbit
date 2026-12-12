@@ -378,6 +378,11 @@
 >    - a module README and one deployment runbook (`docs/movement-deployment-runbook.md`) for everything from 4A to Phase 10, with a read-only pre-flight;
 >    - the plan's Phase 10 items stay: `docs/database-design.md` §7, the audit and proposal docs marked historical, and stale phase-number references fixed.
 
+> **Revision 21 (2026-12-12), owner-approved, recorded before merging `movement-module` into the release branch** (release v3; plan and tooling only, no application code changes). Context: the module is merged into `codex/add-ramadan-iftar-planning-details` together with the Events and Evaluation work, and later work on those modules happens on other branches.
+> 1. **The branch guard is narrowed to Movement files only.** `.claude/hooks/movement-branch-guard.sh` no longer guards migrations by date (the `2026_09_10_000100` cutoff is removed: other modules' migrations after that date are not Movement work) and no longer guards the shared seeders `RolesSeeder.php` and `rightDatabaseSeeder.php` (they seed every module's roles). Still guarded off this branch: `app/Modules/Movement/*`, `routes/movement.php`, this plan, `CLAUDE.md`, `.claude/*`, `database/seeders/Movement*`, `app/Console/Commands/Movement*`, `config/movement.php`, `tests/*/Movement*`, the legacy-drop test, any `database/*movement*` file, and the three `*_drop_legacy_*` migrations (together, every Movement migration).
+> 2. **Movement-owned lines in the shared seeders stay under this plan.** A change to the Movement roles or permissions in `RolesSeeder` or `rightDatabaseSeeder` still needs a revision here, even though the hook no longer blocks the file.
+> 3. **The merge itself** changes no Movement file. Conflicts in shared files (`routes/web.php`, `layouts/app.blade.php`, `AdminReportsService`, `config/execution_needs.php`, `DatabaseSeeder`, lang files, README) are resolved by keeping both sides; the Phase 10 removal of the legacy transport roles stays in force on the merged branch.
+
 ## Labels
 
 | Label | Meaning |
