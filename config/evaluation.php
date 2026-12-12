@@ -107,4 +107,47 @@ return [
             'unsuitable' => ['ar' => 'غير ملائم', 'en' => 'Unsuitable', 'score' => 0],
         ],
     ],
+
+    // Branch scorecard (package 4). Indicators without data are excluded and
+    // the remaining weights are rescaled to 100 (preliminary).
+    'scorecard' => [
+        'indicators' => [
+            'events_count' => ['ar' => 'عدد الفعاليات', 'en' => 'Number of activities', 'weight' => 5],
+            'plan_efficiency' => ['ar' => 'كفاءة الخطط', 'en' => 'Plan efficiency', 'weight' => 20],
+            'plan_conformity' => ['ar' => 'مطابقة الخطة', 'en' => 'Plan conformity', 'weight' => 20],
+            'community_inclusion' => ['ar' => 'شمولية المجتمع المحلي', 'en' => 'Community inclusion', 'weight' => 10],
+            'beneficiaries' => ['ar' => 'عدد المستفيدين', 'en' => 'Beneficiaries', 'weight' => 10],
+            'satisfaction' => ['ar' => 'نسبة الرضا', 'en' => 'Satisfaction', 'weight' => 10],
+            'impact' => ['ar' => 'قياس الأثر', 'en' => 'Impact', 'weight' => 10],
+            'high_rated_outside_agenda' => ['ar' => 'فعاليات خارج الأجندة ذات تقييم مرتفع', 'en' => 'High-rated activities outside the agenda', 'weight' => 5],
+            'self_sufficiency' => ['ar' => 'اكتفاء المركز بموارده الذاتية', 'en' => 'Self-sufficiency', 'weight' => 10],
+        ],
+        // Equal parts inside plan efficiency (preliminary).
+        'plan_efficiency_parts' => [
+            'agenda_sync' => ['ar' => 'التزامن مع الأجندة السنوية', 'weight' => 1],
+            'target_group_fit' => ['ar' => 'ملاءمة الفئة المستهدفة', 'weight' => 1],
+            'goals_fit' => ['ar' => 'ملاءمة الفعالية لأهداف المركز', 'weight' => 1],
+            'occupancy' => ['ar' => 'إشغال مرافق المركز', 'weight' => 1],
+            'pre_evaluation' => ['ar' => 'التقييم القبلي (التطابق)', 'weight' => 1],
+        ],
+        // Calendar days between the executed date and the agenda date => score.
+        'agenda_sync_tiers' => [3 => 100, 5 => 75, 7 => 50],
+        'agenda_sync_beyond' => 0,
+        'occupancy' => [
+            'inside_center' => 100,
+            'outside_center' => 50,
+            // Average occupancy >= threshold => score (checked top-down).
+            'tiers' => [90 => 100, 80 => 75, 0 => 50],
+        ],
+        'plan_conformity_items' => [
+            'location' => ['ar' => 'المكان', 'weight' => 10],
+            'time' => ['ar' => 'الزمان', 'weight' => 10],
+            'target_group' => ['ar' => 'الفئة المستهدفة', 'weight' => 10],
+            'attendance' => ['ar' => 'عدد الحضور الفعلي', 'weight' => 10],
+            'needs' => ['ar' => 'احتياجات الفعالية', 'weight' => 40],
+            'team' => ['ar' => 'فريق العمل', 'weight' => 20],
+        ],
+        // Evaluation normalized_score is 1–10; ×10 gives a percentage.
+        'high_rated_threshold' => 80,
+    ],
 ];

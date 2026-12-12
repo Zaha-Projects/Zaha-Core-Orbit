@@ -686,6 +686,11 @@ class MonthlyActivity extends Model
         return $this->hasMany(PostExecutionVerification::class);
     }
 
+    protected static function newFactory()
+    {
+        return \Database\Factories\MonthlyActivityFactory::new();
+    }
+
     public function activityEvaluation()
     {
         return $this->hasOne(ActivityEvaluation::class);

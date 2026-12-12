@@ -73,6 +73,7 @@ use App\Http\Controllers\Web\Enterprise\NotificationsController;
 use App\Http\Controllers\Web\Enterprise\ArchiveController;
 use App\Http\Controllers\Web\WorkflowAutoApprovalPreferenceController;
 use App\Http\Controllers\Web\Evaluation\ActivityEvaluationsController;
+use App\Modules\Evaluation\Http\Controllers\BranchScorecardController;
 use App\Modules\Evaluation\Http\Controllers\PreEvaluationController;
 use App\Http\Controllers\Web\Evaluation\EvaluationDashboardController;
 use App\Http\Controllers\Web\Evaluation\EvaluationFormsController;
@@ -150,6 +151,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/dashboard/evaluations/activities/{monthlyActivity}', [ActivityEvaluationsController::class, 'store'])->name('evaluations.store');
     Route::get('/dashboard/evaluations/{activityEvaluation}', [ActivityEvaluationsController::class, 'show'])->name('evaluations.show');
     Route::patch('/dashboard/evaluations/{activityEvaluation}/visibility', [ActivityEvaluationsController::class, 'updateVisibility'])->name('evaluations.visibility.update');
+    Route::get('/dashboard/branch-scorecard', [BranchScorecardController::class, 'index'])->middleware('permission:evaluation.scorecard.view')->name('evaluations.scorecard.index');
+    Route::get('/dashboard/branch-scorecard/{branch}', [BranchScorecardController::class, 'show'])->middleware('permission:evaluation.scorecard.view')->name('evaluations.scorecard.show');
     Route::prefix('dashboard/pre-evaluations')->name('evaluations.pre.')->group(function () {
         Route::get('/', [PreEvaluationController::class, 'index'])->middleware('permission:evaluation.pre.submit|evaluation.view_all')->name('index');
         Route::get('/activities/{monthlyActivity}/create', [PreEvaluationController::class, 'create'])->middleware('permission:evaluation.pre.submit')->name('create');

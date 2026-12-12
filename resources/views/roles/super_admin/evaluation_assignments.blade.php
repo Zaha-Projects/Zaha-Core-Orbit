@@ -15,7 +15,7 @@
         <label class="form-label">الفروع المسندة</label>
         <select class="form-select" name="assigned_branch_ids[]" multiple size="6">
             @foreach($branches as $branch)
-                <option value="{{ $branch->id }}" @selected($officer->assignedBranches->contains('id', $branch->id))>{{ $branch->name }}</option>
+                <option value="{{ $branch->id }}" {{ $officer->assignedBranches->contains('id', $branch->id) ? 'selected' : '' }}>{{ $branch->name }}</option>
             @endforeach
         </select>
         <div class="mt-3 text-end"><button class="btn btn-primary" type="submit">حفظ الإسناد</button></div>

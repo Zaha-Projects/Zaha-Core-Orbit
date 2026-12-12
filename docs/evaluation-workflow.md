@@ -2,28 +2,38 @@
 
 ## Architecture and access
 
-The implementation extends the existing `MonthlyActivity`, branch assignment, Spatie Permission, audit-log, localization, and Blade architecture. It intentionally retains the legacy evaluation-response tables for backward compatibility. A follow-up officer has one primary/assigned branch and every query and policy action is scoped to it. Evaluation officers use global read permissions and cannot verify, submit, change visibility, or manage forms.
+Evaluation features live in `app/Modules/Evaluation` (models, services, controllers). Lists, options, scores and weights are in `config/evaluation.php`, so business rules change without code changes. New tables are keyed by `subject_type`/`subject_id` (currently `monthly_activity`) so Ramadan iftars and bazaars can be added later. The legacy evaluation-response tables are kept for backward compatibility.
+
+| Role | What it does |
+|---|---|
+| `followup_officer` | Verifies post-execution data, then submits the post-execution evaluation for its assigned branch(es). |
+| `evaluation_officer` | Pre-evaluates approved activities before execution (all branches) and views the branch scorecard. |
+| `evaluation_followup_viewer` | Read-only: all evaluations, pre-evaluations and the branch scorecard. |
+| `relations_manager` | Global evaluation view, form/question/visibility management, branch scorecard. |
 
 ## Workflow
 
-Approved activity plan → activity executed → post-execution completion submitted → follow-up officer verifies every submitted leaf value → incorrect values retain the original and record a typed correction → follow-up officer answers the active configurable form → the server calculates a weighted score out of 10 in one database transaction → activity becomes `evaluated` / `Evaluated` → branch relations officer selects `branch_only` or `authorized_users` → evaluation officer can always review the result.
-
-Verification decisions store the field path, label/type, immutable submitted JSON value, corrected JSON value, decision, note, user, and timestamp. Audit logs record verification, evaluation, and visibility changes. Evaluation answers snapshot bilingual text, range, weight, score, and weighted score so historical results remain readable after configuration changes.
+1. **Pre-evaluation** (`/dashboard/pre-evaluations`, `PreEvaluationService`). When a monthly activity reaches final approval (`status = approved`) every evaluation officer is notified. The officer answers "is it needed?" for every monthly execution need and the admin-managed detail questions (`pre_evaluation_questions`) for every need the branch requested, plus target-group fit and center-goals fit (100/75/50/0). Score = answers matching the relations officer ÷ questions × 100. It does not block the approval flow and cannot be edited once submitted.
+2. **Execution and post-execution completion** by the branch.
+3. **Verification** of every submitted post-execution value by the follow-up officer (originals are kept, corrections are typed and audited).
+4. **Post-execution evaluation** (`ActivityEvaluationService::submit` + `PostExecutionEvaluationService`): the weighted form (score out of 10), satisfaction for service recipients / partners (may be "not applicable") / employees, suitable vs total attendance, and the internal departments evaluation. Results are stored on `activity_evaluations` (`satisfaction_percent`, `suitable_attendance_percent`, `departments_percent`) and in `evaluation_satisfaction_scores` / `evaluation_department_scores`.
+5. **Branch scorecard** (`/dashboard/branch-scorecard`, `BranchScorecardService`): nine weighted indicators per branch over a monthly, quarterly, half-year, annual or custom period, with ranking. Indicators without data are excluded and the remaining weights rescaled; "impact" is pending a definition.
 
 ## Permissions
 
-- Follow-up: `evaluation.view_branch`, `evaluation.submit_branch`, `post_execution.view_branch`, `post_execution.verify_branch`, `branches.view.own`.
-- Evaluation officer: `evaluation.view_all`, `post_execution.view_all`, `branches.view.all` (read-only).
+- Follow-up: `evaluation.view_branch`, `evaluation.submit_branch`, `post_execution.view_branch`, `post_execution.verify_branch`, `branches.view.own` and the `followup.*` workspace permissions.
+- Evaluation officer: `evaluation.view_all`, `post_execution.view_all`, `branches.view.all`, `evaluation.pre.submit`, `evaluation.scorecard.view`.
+- Evaluation follow-up viewer: `evaluation.view_all`, `post_execution.view_all`, `evaluation.scorecard.view`.
 - Branch relations officer: `evaluation.view_branch`, `evaluation.visibility.manage`.
-- Main relations manager/admin: global view plus form/question/visibility management; `super_admin` retains all permissions.
+- Main relations manager: global view, form/question/visibility management, `evaluation.scorecard.view`; `super_admin` passes every check.
 
 ## Score
 
-Each score is normalized to 1–10 using its configured minimum/maximum. The final value, consistently stored to two decimals, is `sum(normalized score × weight) / sum(weights)`. Required active questions must be answered. A unique constraint prevents duplicate final evaluations.
+Each form answer is normalized to 1–10 using its configured minimum/maximum; the final value is `sum(normalized score × weight) / sum(weights)`. The scorecard reads it as a percentage (`× 10`). Required active questions must be answered. A unique constraint prevents duplicate final evaluations and pre-evaluations.
 
 ## Setup and development accounts
 
-All previously executed seeders are commented out in `DatabaseSeeder`, and only the four evaluation workflow seeders are active. After `php artisan migrate`, run all four together with `php artisan db:seed`, or run them independently in order:
+All previously executed seeders are commented out in `DatabaseSeeder`, and only the four evaluation workflow seeders are active. After `php artisan migrate`, also run `php artisan db:seed --class=PreEvaluationQuestionSeeder`. Run the evaluation seeders together with `php artisan db:seed`, or run them independently in order:
 
 1. `php artisan db:seed --class=EvaluationWorkflowPermissionSeeder`
 2. `php artisan db:seed --class=FollowupOfficerUsersSeeder`
