@@ -171,6 +171,8 @@ php artisan view:clear
 
 التفاصيل الكاملة: [docs/evaluation-workflow.md](docs/evaluation-workflow.md).
 
+دليل المستخدم المصوّر لكل دور (19 حالة استخدام بلقطات شاشة مرقّمة): [docs/evaluation-user-guide/index.md](docs/evaluation-user-guide/index.md)، ونسخة مجمّعة في [evaluation-user-guide.html](docs/evaluation-user-guide/evaluation-user-guide.html). لإعادة توليد الصور: `docs/evaluation-user-guide/tools/run.sh` (انظر [tools/README.md](docs/evaluation-user-guide/tools/README.md)).
+
 ---
 
 ## الهيكل العام للمشروع
