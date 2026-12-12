@@ -14,9 +14,6 @@ use App\Modules\Events\Models\MonthlyActivity;
 use App\Modules\Events\Models\EventSupply;
 use App\Modules\Events\Models\ExecutionTeamMember;
 use App\Models\WorkflowInstance;
-use App\Models\EvaluationQuestion;
-use App\Modules\Events\Models\MonthlyActivityFollowup;
-use App\Modules\Events\Models\MonthlyActivityEvaluationResponse;
 use App\Modules\Events\Models\TargetGroup;
 use App\Models\Setting;
 use App\Models\ZahaTimeOption;
@@ -31,6 +28,7 @@ use App\Services\MonthlyActivityLifecycleService;
 use App\Services\DynamicWorkflowService;
 use App\Services\MonthlyWorkflowPresenter;
 use App\Services\PlanChangeRequestWorkflowService;
+use App\Modules\Events\Services\EventGoalSelectionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -65,7 +63,8 @@ class MonthlyActivityPlanningController extends Controller
         $branches = $branches->get();
         $agendaEvents = $this->agendaEventsForUser($user);
         $targetGroups = TargetGroup::query()->active()->forMonthlyActivities()->orderBy('sort_order')->get();
-        $evaluationQuestions = EvaluationQuestion::where('is_active', true)->orderBy('sort_order')->get();
+        $eventGoals = $this->eventGoals()->goalsForMonthlyForm();
+        $mediaCoverageTypes = EventGoalSelectionService::mediaCoverageTypes();
         $zahaTimeOptions = ZahaTimeOption::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $monthlyStatusOptions = $this->monthlyCreationStatusOptions('draft');
         $executionStatusLabels = $this->executionStatusLabels();
@@ -77,7 +76,8 @@ class MonthlyActivityPlanningController extends Controller
             'branches',
             'agendaEvents',
             'targetGroups',
-            'evaluationQuestions',
+            'eventGoals',
+            'mediaCoverageTypes',
             'zahaTimeOptions',
             'monthlyStatusOptions',
             'executionStatusLabels',
@@ -271,9 +271,6 @@ class MonthlyActivityPlanningController extends Controller
             'reschedule_reason' => ['nullable', 'string', 'required_if:execution_status,postponed'],
             'cancellation_reason' => ['nullable', 'string', 'required_if:execution_status,cancelled'],
             'relations_approval_on_reschedule' => ['nullable', 'boolean'],
-            'audience_satisfaction_percent' => ['nullable', 'numeric', 'between:0,100'],
-            'evaluation_score' => ['nullable', 'numeric', 'between:0,100'],
-            'evaluation_reason' => ['nullable', 'string', 'max:5000'],
             'sponsors' => ['array'],
             'sponsors.*.name' => ['nullable', 'string', 'max:255'],
             'sponsors.*.title' => ['nullable', 'string', 'max:255'],
@@ -293,18 +290,10 @@ class MonthlyActivityPlanningController extends Controller
             'team_groups.*.members.*.member_name' => ['nullable', 'string', 'max:255'],
             'team_groups.*.members.*.role_desc' => ['nullable', 'string', 'max:255'],
             ...$this->supplyValidationRules($request),
-            'evaluations' => ['nullable', 'array'],
-            'evaluations.*.score' => ['nullable', 'numeric', 'between:0,5'],
-            'evaluations.*.answer_value' => ['nullable', 'string', 'max:255'],
-            'evaluations.*.note' => ['nullable', 'string'],
-            'followup_remarks' => ['nullable', 'string'],
             'execution_needs_followup' => ['nullable', 'array'],
             'execution_needs_followup.*.status' => ['nullable', 'in:secured,not_secured'],
             'execution_needs_followup.*.reason' => ['nullable', 'string', 'max:1000'],
             'execution_needs_followup.*.notes' => ['nullable', 'string', 'max:1000'],
-            'execution_needs_followup.*.effectiveness_score' => ['nullable', 'integer', 'min:0', 'max:10'],
-            'execution_needs_followup.*.evaluation_score' => ['nullable', 'numeric', 'between:0,100'],
-            'execution_needs_followup.*.evaluation_reason' => ['nullable', 'string', 'max:1000'],
             ...$this->needAvailabilityRules(),
             'needs_ceremony_agenda' => ['nullable', 'boolean'],
             'ceremony_items_count' => ['nullable', 'integer', 'min:1'],
@@ -359,6 +348,7 @@ class MonthlyActivityPlanningController extends Controller
             'invitation_paper_copies' => ['nullable', 'integer', 'min:1'],
             'invitation_electronic_template' => ['nullable', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:2000'],
+            ...$this->eventGoals()->validationRules(),
         ]);
 
         $this->applyAgendaLockedFieldValues($data);
@@ -380,6 +370,7 @@ class MonthlyActivityPlanningController extends Controller
             }
         }
 
+        $this->eventGoals()->normalizeMonthlySelection($data, null, (array) $request->input('custom_execution_needs', []));
         $this->normalizePlanningPayload($data);
 
         $date = Carbon::parse($data['activity_date']);
@@ -401,6 +392,7 @@ class MonthlyActivityPlanningController extends Controller
             'activity_date' => $date->toDateString(),
             'branch_plan_file' => $request->file('branch_plan_file')?->store('monthly/plans/v1', 'public'),
             'description' => $data['description'] ?? null,
+            'is_national_occasion' => (bool) ($data['is_national_occasion'] ?? false),
             'location_type' => $data['location_type'],
             'location_details' => $data['location_details'] ?? null,
             'internal_location' => $data['internal_location'] ?? null,
@@ -437,9 +429,6 @@ class MonthlyActivityPlanningController extends Controller
             'reschedule_reason' => $data['reschedule_reason'] ?? null,
             'cancellation_reason' => $data['cancellation_reason'] ?? null,
             'relations_approval_on_reschedule' => (bool) ($data['relations_approval_on_reschedule'] ?? false),
-            'audience_satisfaction_percent' => $data['audience_satisfaction_percent'] ?? null,
-            'evaluation_score' => $data['evaluation_score'] ?? null,
-            'evaluation_reason' => $data['evaluation_reason'] ?? null,
             'needs_media_coverage' => (bool) ($data['needs_media_coverage'] ?? false),
             'media_coverage_notes' => $data['media_coverage_notes'] ?? null,
             'requires_programs' => (bool) (($data['requires_programs'] ?? false) || in_array('programs', $data['responsible_entities'] ?? [], true)),
@@ -459,6 +448,7 @@ class MonthlyActivityPlanningController extends Controller
         $this->syncVolunteerNeed($monthlyActivity, $data);
         $this->syncOfficialCorrespondence($monthlyActivity, $data);
         $this->syncTargetGroups($monthlyActivity, $data);
+        $this->eventGoals()->syncMonthly($monthlyActivity, $data);
         Log::info('monthly_activity.created', [
             'monthly_activity_id' => $monthlyActivity->id,
             'created_by' => $request->user()->id,
@@ -510,9 +500,6 @@ class MonthlyActivityPlanningController extends Controller
                 'provider_name' => $available ? null : ($supply['provider_name'] ?? null),
                 'quantity' => max(1, (int) ($supply['quantity'] ?? 1)),
             ]);
-        }
-        if ($request->user()->hasRole('followup_officer') || $request->user()->hasRole('super_admin')) {
-            $this->syncEvaluationData($monthlyActivity, $data, $request->user()->id);
         }
         $this->logWorkflowAction('created', $monthlyActivity, $request, $monthlyActivity->status);
         $this->notifyExecutionNeedOwners($monthlyActivity);
@@ -569,7 +556,7 @@ class MonthlyActivityPlanningController extends Controller
             ]);
         }
 
-        $monthlyActivity->load(['agendaEvent', 'creator', 'supplies', 'team', 'attachments', 'approvals', 'sponsors', 'partners', 'evaluationResponses.question', 'followups']);
+        $monthlyActivity->load(['agendaEvent', 'creator', 'supplies', 'team', 'attachments', 'approvals', 'sponsors', 'partners']);
         if (request()->boolean('form') && ! $this->canUseMonthlyActivityPlanningEdit(request()->user(), $monthlyActivity)) {
             abort(403);
         }
@@ -589,7 +576,8 @@ class MonthlyActivityPlanningController extends Controller
             $query->where(fn ($available) => $available->active()->forMonthlyActivities())
                 ->orWhereIn('id', $historicTargetGroupIds);
         })->orderBy('sort_order')->get();
-        $evaluationQuestions = EvaluationQuestion::where('is_active', true)->orderBy('sort_order')->get();
+        $eventGoals = $this->eventGoals()->goalsForMonthlyForm($monthlyActivity);
+        $mediaCoverageTypes = EventGoalSelectionService::mediaCoverageTypes();
         $zahaTimeOptions = ZahaTimeOption::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $monthlyStatusOptions = $this->monthlyPlanningStatusOptions((string) $monthlyActivity->status);
         $monthlyCloseStatusOptions = $this->monthlyCloseStatusOptions((string) $monthlyActivity->status);
@@ -618,7 +606,8 @@ class MonthlyActivityPlanningController extends Controller
             'branches',
             'agendaEvents',
             'targetGroups',
-            'evaluationQuestions',
+            'eventGoals',
+            'mediaCoverageTypes',
             'zahaTimeOptions',
             'monthlyStatusOptions',
             'monthlyCloseStatusOptions',
@@ -687,51 +676,8 @@ class MonthlyActivityPlanningController extends Controller
         $this->normalizeMonthlyActivityContactPhones($request);
         $this->normalizeSuppliesRequestPayload($request);
 
-        if ($request->boolean('evaluation_only')) {
-            abort_unless(
-                $request->user()->hasAnyRole(['followup_officer', 'evaluation_officer', 'super_admin', 'relations_manager', 'executive_manager']),
-                403
-            );
-            abort_unless($this->canSubmitPostEvaluation($monthlyActivity), 422, 'التقييم متاح فقط بعد تنفيذ الفعالية.');
-
-            $data = $request->validate([
-                ...$this->evaluationSummaryRules(),
-                'evaluations' => ['nullable', 'array'],
-                'evaluations.*.score' => ['nullable', 'numeric', 'between:0,5'],
-                'evaluations.*.answer_value' => ['nullable', 'string', 'max:255'],
-                'evaluations.*.note' => ['nullable', 'string'],
-                'followup_remarks' => ['nullable', 'string'],
-            ]);
-
-            $this->syncEvaluationData($monthlyActivity, $data, $request->user()->id);
-            $this->logWorkflowAction('evaluation_submitted', $monthlyActivity, $request, $monthlyActivity->status, [
-                'evaluation_score' => $monthlyActivity->evaluation_score,
-            ]);
-
-            return redirect()
-                ->route('role.relations.activities.edit', ['monthlyActivity' => $monthlyActivity, 'mode' => 'post'])
-                ->with('status', 'تم حفظ متابعة وتقييم الفعالية بنجاح.');
-        }
-
-        if ($request->user()->hasRole('followup_officer') && ! $request->user()->hasRole('super_admin')) {
-            abort_unless($this->canSubmitPostEvaluation($monthlyActivity), 422, 'التقييم متاح فقط بعد تنفيذ الفعالية.');
-
-            $data = $request->validate([
-                ...$this->evaluationSummaryRules(),
-                'evaluations' => ['nullable', 'array'],
-                'evaluations.*.score' => ['nullable', 'numeric', 'between:0,5'],
-                'evaluations.*.answer_value' => ['nullable', 'string', 'max:255'],
-                'evaluations.*.note' => ['nullable', 'string'],
-                'followup_remarks' => ['nullable', 'string'],
-            ]);
-
-            $this->syncEvaluationData($monthlyActivity, $data, $request->user()->id);
-            $this->logWorkflowAction('evaluation_submitted', $monthlyActivity, $request, $monthlyActivity->status);
-
-            return redirect()
-                ->route('role.relations.activities.edit', ['monthlyActivity' => $monthlyActivity, 'mode' => 'post'])
-                ->with('status', 'تم حفظ متابعة وتقييم الفعالية بنجاح.');
-        }
+        // The followup officer evaluates from the evaluation workflow (evaluations.*), not from this form.
+        abort_if($request->user()->hasRole('followup_officer') && ! $request->user()->hasRole('super_admin'), 403);
 
         if ($request->boolean('post_execution_needs_only')) {
             $data = $request->validate([
@@ -739,9 +685,6 @@ class MonthlyActivityPlanningController extends Controller
                 'execution_needs_followup.*.status' => ['nullable', 'in:secured,not_secured'],
                 'execution_needs_followup.*.reason' => ['nullable', 'string', 'max:1000'],
                 'execution_needs_followup.*.notes' => ['nullable', 'string', 'max:1000'],
-                'execution_needs_followup.*.effectiveness_score' => ['nullable', 'integer', 'min:0', 'max:10'],
-                'execution_needs_followup.*.evaluation_score' => ['nullable', 'numeric', 'between:0,100'],
-                'execution_needs_followup.*.evaluation_reason' => ['nullable', 'string', 'max:1000'],
                 'execution_needs_followup.*.post_status' => ['nullable', 'in:provided,not_provided'],
                 'execution_needs_followup.*.post_feedback' => ['nullable', 'string', 'max:2000'],
                 'execution_needs_followup.*.decision_by_role' => ['nullable', 'string', 'max:255'],
@@ -852,9 +795,6 @@ class MonthlyActivityPlanningController extends Controller
             'reschedule_reason' => ['nullable', 'string', 'required_if:execution_status,postponed'],
             'cancellation_reason' => ['nullable', 'string', 'required_if:execution_status,cancelled'],
             'relations_approval_on_reschedule' => ['nullable', 'boolean'],
-            'audience_satisfaction_percent' => ['nullable', 'numeric', 'between:0,100'],
-            'evaluation_score' => ['nullable', 'numeric', 'between:0,100'],
-            'evaluation_reason' => ['nullable', 'string', 'max:5000'],
             'sponsors' => ['array'],
             'sponsors.*.name' => ['nullable', 'string', 'max:255'],
             'sponsors.*.title' => ['nullable', 'string', 'max:255'],
@@ -863,11 +803,6 @@ class MonthlyActivityPlanningController extends Controller
             'partners.*.name' => ['nullable', 'string', 'max:255'],
             'partners.*.role' => ['nullable', 'required_with:partners.*.name', 'string', 'max:255'],
             'partners.*.contact_info' => ['nullable', 'string', 'max:255'],
-            'evaluations' => ['nullable', 'array'],
-                'evaluations.*.score' => ['nullable', 'numeric', 'between:0,5'],
-                'evaluations.*.answer_value' => ['nullable', 'string', 'max:255'],
-                'evaluations.*.note' => ['nullable', 'string'],
-                'followup_remarks' => ['nullable', 'string'],
                 ...$this->needAvailabilityRules(),
                 'needs_ceremony_agenda' => ['nullable', 'boolean'],
                 'ceremony_items_count' => ['nullable', 'integer', 'min:1'],
@@ -922,6 +857,7 @@ class MonthlyActivityPlanningController extends Controller
                 'invitation_paper_copies' => ['nullable', 'integer', 'min:1'],
                 'invitation_electronic_template' => ['nullable', 'string', 'max:255'],
                 'description' => ['required', 'string', 'max:2000'],
+                ...$this->eventGoals()->validationRules(),
             ]);
 
         $this->applyAgendaLockedFieldValues($data);
@@ -945,6 +881,7 @@ class MonthlyActivityPlanningController extends Controller
             }
         }
 
+        $this->eventGoals()->normalizeMonthlySelection($data, $monthlyActivity, (array) $request->input('custom_execution_needs', []));
         $this->normalizePlanningPayload($data, $monthlyActivity);
 
         $date = Carbon::parse($data['activity_date']);
@@ -1017,9 +954,6 @@ class MonthlyActivityPlanningController extends Controller
             'reschedule_reason',
             'cancellation_reason',
             'relations_approval_on_reschedule',
-            'audience_satisfaction_percent',
-            'evaluation_score',
-            'evaluation_reason',
             'requires_programs',
             'requires_workshops',
             'requires_communications',
@@ -1066,6 +1000,7 @@ class MonthlyActivityPlanningController extends Controller
             'plan_type' => $planType ?? 'non_unified',
             'branch_plan_file' => $branchPlanFile,
             'description' => $data['description'] ?? null,
+            'is_national_occasion' => (bool) ($data['is_national_occasion'] ?? false),
             'location_type' => $data['location_type'],
             'location_details' => $data['location_details'] ?? null,
             'internal_location' => $data['internal_location'] ?? null,
@@ -1104,9 +1039,6 @@ class MonthlyActivityPlanningController extends Controller
             'reschedule_reason' => $data['reschedule_reason'] ?? null,
             'cancellation_reason' => $data['cancellation_reason'] ?? null,
             'relations_approval_on_reschedule' => (bool) ($data['relations_approval_on_reschedule'] ?? false),
-            'audience_satisfaction_percent' => $data['audience_satisfaction_percent'] ?? null,
-            'evaluation_score' => $data['evaluation_score'] ?? null,
-            'evaluation_reason' => $data['evaluation_reason'] ?? null,
             'needs_media_coverage' => (bool) ($data['needs_media_coverage'] ?? false),
             'media_coverage_notes' => $data['media_coverage_notes'] ?? null,
             'requires_programs' => (bool) ($data['requires_programs'] ?? false),
@@ -1199,6 +1131,7 @@ class MonthlyActivityPlanningController extends Controller
                 'plan_type' => $newValues['plan_type'],
                 'branch_plan_file' => $newValues['branch_plan_file'],
                 'description' => $newValues['description'],
+                'is_national_occasion' => $newValues['is_national_occasion'],
                 'location_type' => $newValues['location_type'],
                 'location_details' => $newValues['location_details'],
                 'internal_location' => $newValues['internal_location'],
@@ -1237,9 +1170,6 @@ class MonthlyActivityPlanningController extends Controller
                 'reschedule_reason' => $newValues['reschedule_reason'],
                 'cancellation_reason' => $newValues['cancellation_reason'],
                 'relations_approval_on_reschedule' => $newValues['relations_approval_on_reschedule'],
-                'audience_satisfaction_percent' => $newValues['audience_satisfaction_percent'],
-                'evaluation_score' => $newValues['evaluation_score'],
-                'evaluation_reason' => $newValues['evaluation_reason'],
                 'needs_media_coverage' => $newValues['needs_media_coverage'],
                 'media_coverage_notes' => $newValues['media_coverage_notes'],
                 'requires_programs' => $newValues['requires_programs'],
@@ -1291,6 +1221,7 @@ class MonthlyActivityPlanningController extends Controller
             'plan_type' => $newValues['plan_type'],
             'branch_plan_file' => $newValues['branch_plan_file'],
             'description' => $newValues['description'],
+            'is_national_occasion' => $newValues['is_national_occasion'],
             'location_type' => $newValues['location_type'],
             'location_details' => $newValues['location_details'],
             'internal_location' => $newValues['internal_location'],
@@ -1329,9 +1260,6 @@ class MonthlyActivityPlanningController extends Controller
             'reschedule_reason' => $newValues['reschedule_reason'],
             'cancellation_reason' => $newValues['cancellation_reason'],
             'relations_approval_on_reschedule' => $newValues['relations_approval_on_reschedule'],
-            'audience_satisfaction_percent' => $newValues['audience_satisfaction_percent'],
-            'evaluation_score' => $newValues['evaluation_score'],
-            'evaluation_reason' => $newValues['evaluation_reason'],
             'needs_media_coverage' => $newValues['needs_media_coverage'],
             'media_coverage_notes' => $newValues['media_coverage_notes'],
             'requires_programs' => $newValues['requires_programs'],
@@ -1361,6 +1289,7 @@ class MonthlyActivityPlanningController extends Controller
             $workflowService->initializeDynamicStatuses($activityToSave);
         }
         $this->syncTargetGroups($activityToSave, $data);
+        $this->eventGoals()->syncMonthly($activityToSave, $data);
         $activityToSave->syncCustomExecutionNeedPlan($newValues['custom_execution_needs']);
         Log::info('monthly_activity.updated', [
             'monthly_activity_id' => $activityToSave->id,
@@ -1371,9 +1300,6 @@ class MonthlyActivityPlanningController extends Controller
 
         $this->syncSponsorsAndPartners($activityToSave, $data);
         $this->notifyExecutionNeedOwners($activityToSave);
-        if (($request->user()->hasRole('followup_officer') || $request->user()->hasRole('super_admin')) && $this->canSubmitPostEvaluation($activityToSave)) {
-            $this->syncEvaluationData($activityToSave, $data, $request->user()->id);
-        }
         $this->logChanges($activityToSave, $oldValues, $newValues, $request->user()->id);
         $this->logWorkflowAction($startsNewVersion ? 'new_version_created' : 'updated', $activityToSave, $request, $activityToSave->status, [
             'changed_fields' => $changedFields,
@@ -1626,13 +1552,6 @@ class MonthlyActivityPlanningController extends Controller
         return $existingByKey->values()->all();
     }
 
-    protected function canSubmitPostEvaluation(MonthlyActivity $monthlyActivity): bool
-    {
-        return in_array($monthlyActivity->status, ['executed', 'completed', 'closed'], true)
-            || ! empty($monthlyActivity->actual_date)
-            || in_array((string) $monthlyActivity->lifecycle_status, ['Executed', 'Evaluated', 'Closed'], true);
-    }
-
     protected function monthlyCloseStatusOptions(?string $currentCode = null)
     {
         return $this->statusLookupOptions('monthly_activities', [
@@ -1722,7 +1641,7 @@ class MonthlyActivityPlanningController extends Controller
             'target_group_ids' => $monthlyActivity->targetGroups->pluck('id')->all(),
             'target_group_other' => $monthlyActivity->target_group_other,
             'planning_attachment' => $monthlyActivity->planning_attachment,
-        ]);
+        ], $this->eventGoals()->prefill($monthlyActivity));
 
         session()->flash('_old_input', $prefill);
     }
@@ -1824,47 +1743,6 @@ class MonthlyActivityPlanningController extends Controller
             'communication_head',
             'relations_officer',
         ], true);
-    }
-
-    protected function syncEvaluationData(MonthlyActivity $monthlyActivity, array $data, int $userId): void
-    {
-        $this->syncEvaluationSummary($monthlyActivity, $data);
-
-        $monthlyActivity->evaluationResponses()->delete();
-        foreach (($data['evaluations'] ?? []) as $questionId => $payload) {
-            if (empty($payload['score']) && empty($payload['answer_value']) && empty($payload['note'])) {
-                continue;
-            }
-
-            MonthlyActivityEvaluationResponse::create([
-                'monthly_activity_id' => $monthlyActivity->id,
-                'evaluation_question_id' => (int) $questionId,
-                'score' => $payload['score'] ?? null,
-                'answer_value' => $payload['answer_value'] ?? null,
-                'note' => $payload['note'] ?? null,
-                'created_by' => $userId,
-            ]);
-        }
-
-        if (! empty($data['followup_remarks'])) {
-            MonthlyActivityFollowup::create([
-                'monthly_activity_id' => $monthlyActivity->id,
-                'remarks' => $data['followup_remarks'],
-                'created_by' => $userId,
-            ]);
-        }
-    }
-
-    protected function syncEvaluationSummary(MonthlyActivity $monthlyActivity, array $data): void
-    {
-        $updates = collect(['evaluation_score', 'evaluation_reason'])
-            ->filter(fn (string $field): bool => array_key_exists($field, $data))
-            ->mapWithKeys(fn (string $field): array => [$field => $data[$field]])
-            ->all();
-
-        if ($updates !== []) {
-            $monthlyActivity->forceFill($updates)->save();
-        }
     }
 
     private function validatedCustomNeedPlan(Request $request, ?MonthlyActivity $activity = null): array
@@ -2074,6 +1952,11 @@ class MonthlyActivityPlanningController extends Controller
                 'volunteers_count' => $data['required_volunteers'] ?? null,
             ]
         );
+    }
+
+    protected function eventGoals(): EventGoalSelectionService
+    {
+        return app(EventGoalSelectionService::class);
     }
 
     protected function normalizePlanningPayload(array &$data, ?MonthlyActivity $monthlyActivity = null): void
@@ -2320,6 +2203,7 @@ class MonthlyActivityPlanningController extends Controller
                 'template' => $data['thanks_letters_template'] ?? null,
                 'for' => $data['thanks_letters_for'] ?? null,
             ],
+            'media_coverage' => $this->eventGoals()->mediaCoveragePayload($data),
             'needs_invitations' => $needsInvitations,
             'invitations' => [
                 'need_code' => 'invitations',

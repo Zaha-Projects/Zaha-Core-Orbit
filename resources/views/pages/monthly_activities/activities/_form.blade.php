@@ -43,6 +43,21 @@
     $hasPartnersChecked = (bool) old('has_partners', $existingMonthlyActivity?->has_partners ?? false);
     $selectedExecutionStatus = old('execution_status', $existingMonthlyActivity?->execution_status ?? 'planned');
     $selectedTargetGroupIds = array_map('intval', old('target_group_ids', $existingMonthlyActivity?->targetGroups?->pluck('id')->all() ?? []));
+    $eventGoals = $eventGoals ?? collect();
+    $mediaCoverageTypes = $mediaCoverageTypes ?? [];
+    $existingEventGoals = $existingMonthlyActivity?->exists ? $existingMonthlyActivity->eventGoals : collect();
+    $selectedEventGoalIds = array_map('intval', (array) old('event_goal_ids', $existingEventGoals->pluck('id')->all()));
+    $eventGoalOther = old('event_goal_other', optional($existingEventGoals->first(fn ($goal) => $goal->is_other))->pivot?->custom_text);
+    $eventGoalAmount = old('event_goal_amount', optional($existingEventGoals->first(fn ($goal) => $goal->requires_amount))->pivot?->amount);
+    $isNationalOccasionChecked = (bool) old('is_national_occasion', $existingMonthlyActivity?->is_national_occasion ?? false);
+    $selectedMediaCoverageTypes = (array) old('media_coverage_types', data_get($executionNeedsPayload, 'media_coverage.types', []));
+    $mediaCoverageOther = old('media_coverage_other', data_get($executionNeedsPayload, 'media_coverage.other'));
+    $executionNeedNames = \App\Modules\Events\Models\ExecutionNeedType::query()->pluck('name', 'code');
+    $goalNeedField = function (?string $code): ?string {
+        if (blank($code)) return null;
+        if (in_array($code, ['certificates', 'thanks_letters'], true)) $code = 'certificates_thanks';
+        return \App\Modules\Events\Models\ExecutionNeedType::MONTHLY_FIELDS[$code] ?? null;
+    };
     $selectedTargetGroupNames = $targetGroups
         ->whereIn('id', $selectedTargetGroupIds)
         ->pluck('name')
@@ -298,6 +313,48 @@
                         <small class="text-muted d-block mt-1"><i class="fas fa-lock me-1"></i>هذا الحقل مقفل لأنه معبأ من الأجندة.</small>
                     @endif
                     @error('description')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="col-12 col-md-6">
+                    <label class="form-label d-block">هل الفعالية ضمن المناسبات الوطنية أو العالمية؟</label>
+                    <input type="hidden" name="is_national_occasion" value="0">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="is_national_occasion" name="is_national_occasion" value="1" {{ $isNationalOccasionChecked ? 'checked' : '' }}>
+                        <label class="form-check-label" for="is_national_occasion">نعم، ضمن المناسبات الوطنية أو العالمية</label>
+                    </div>
+                </div>
+
+                <div class="col-12 js-event-goals">
+                    <label class="form-label">الهدف من إقامة الفعالية <span class="text-danger">*</span></label>
+                    <div class="partner-departments-box @error('event_goal_ids') border border-danger @enderror">
+                        @forelse($eventGoals as $goal)
+                            <label class="partner-department-item">
+                                <input class="form-check-input m-0 js-event-goal-checkbox" type="checkbox" name="event_goal_ids[]" value="{{ $goal->id }}"
+                                    data-is-other="{{ $goal->is_other ? 1 : 0 }}"
+                                    data-requires-amount="{{ $goal->requires_amount ? 1 : 0 }}"
+                                    data-required-need-field="{{ $availableNeed((string) $goal->required_execution_need_code) ? $goalNeedField($goal->required_execution_need_code) : '' }}"
+                                    data-required-need-name="{{ $executionNeedNames[$goal->required_execution_need_code] ?? '' }}"
+                                    {{ in_array((int) $goal->id, $selectedEventGoalIds, true) ? 'checked' : '' }}>
+                                <span>{{ $goal->name }}</span>
+                            </label>
+                        @empty
+                            <span class="text-muted">لا توجد أهداف مفعّلة. يرجى التواصل مع مدير النظام.</span>
+                        @endforelse
+                    </div>
+                    @error('event_goal_ids')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+                    <small class="text-muted d-block mt-1 js-event-goal-need-hint d-none"></small>
+                </div>
+
+                <div class="col-12 col-md-6 js-event-goal-other d-none">
+                    <label class="form-label">توضيح الهدف (أخرى) <span class="text-danger">*</span></label>
+                    <input class="form-control @error('event_goal_other') is-invalid @enderror" name="event_goal_other" maxlength="255" value="{{ $eventGoalOther }}">
+                    @error('event_goal_other')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="col-12 col-md-6 js-event-goal-amount d-none">
+                    <label class="form-label">مقدار الإيراد المتوقع (دينار) <span class="text-danger">*</span></label>
+                    <input class="form-control @error('event_goal_amount') is-invalid @enderror" type="number" step="0.01" min="0.01" name="event_goal_amount" value="{{ $eventGoalAmount }}">
+                    @error('event_goal_amount')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
 
                 <div class="col-12">
@@ -575,6 +632,23 @@
                         <h3 class="h6 mb-3">التغطية الإعلامية</h3>
                         <div class="row g-3">
                             {!! $availabilityField('media_coverage') !!}
+                            <div class="col-12">
+                                <label class="form-label">نوع التغطية الإعلامية <span class="text-danger">*</span></label>
+                                <div class="partner-departments-box @error('media_coverage_types') border border-danger @enderror">
+                                    @foreach($mediaCoverageTypes as $typeCode => $type)
+                                        <label class="partner-department-item">
+                                            <input class="form-check-input m-0 js-media-coverage-type" type="checkbox" name="media_coverage_types[]" value="{{ $typeCode }}" data-is-other="{{ ! empty($type['is_other']) ? 1 : 0 }}" {{ in_array($typeCode, $selectedMediaCoverageTypes, true) ? 'checked' : '' }}>
+                                            <span>{{ $type['label'] }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                @error('media_coverage_types')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-12 col-md-6 js-media-coverage-other d-none">
+                                <label class="form-label">توضيح نوع التغطية (أخرى) <span class="text-danger">*</span></label>
+                                <input class="form-control @error('media_coverage_other') is-invalid @enderror" name="media_coverage_other" maxlength="255" value="{{ $mediaCoverageOther }}">
+                                @error('media_coverage_other')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
                             <div class="col-12">
                                 <label class="form-label">ملاحظات التغطية الإعلامية</label>
                                 <textarea class="form-control @error('media_coverage_notes') is-invalid @enderror" name="media_coverage_notes" rows="2">{{ old('media_coverage_notes', $existingMonthlyActivity?->media_coverage_notes) }}</textarea>
@@ -934,4 +1008,5 @@
     <script type="application/json" id="monthly-form-old-supplies-json">@json($oldSupplies)</script>
     <script type="application/json" id="monthly-form-old-team-groups-json">@json($oldTeamGroups)</script>
     <script src="{{ \App\Support\AssetVersion::url('assets/js/monthly-activity-form.min.js') }}"></script>
+    <script src="{{ \App\Support\AssetVersion::url('assets/js/monthly-activity-goals.min.js') }}"></script>
 @endpush

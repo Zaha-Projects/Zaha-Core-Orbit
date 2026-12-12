@@ -337,14 +337,6 @@ trait InteractsWithMonthlyActivities
         ]);
     }
 
-    protected function evaluationSummaryRules(): array
-    {
-        return [
-            'evaluation_score' => ['nullable', 'numeric', 'between:0,100'],
-            'evaluation_reason' => ['nullable', 'string', 'max:5000'],
-        ];
-    }
-
     protected function statusLookupOptions(string $module, array $allowedCodes = [], ?string $currentCode = null)
     {
         return EventStatusLookup::query()
@@ -385,11 +377,6 @@ trait InteractsWithMonthlyActivities
                     ? (string) $row['status']
                     : null;
                 $reason = trim((string) ($row['reason'] ?? ($row['notes'] ?? '')));
-                $score = $row['effectiveness_score'] ?? null;
-                $score = $score === '' || $score === null ? null : (int) $score;
-                $evaluationScore = $row['evaluation_score'] ?? null;
-                $evaluationScore = $evaluationScore === '' || $evaluationScore === null ? null : (float) $evaluationScore;
-                $evaluationReason = trim((string) ($row['evaluation_reason'] ?? ''));
                 $postStatus = in_array((string) ($row['post_status'] ?? ''), ['provided', 'not_provided'], true)
                     ? (string) $row['post_status']
                     : null;
@@ -410,7 +397,7 @@ trait InteractsWithMonthlyActivities
                     $decisionByRole = null;
                 }
 
-                if (! $status && $reason === '' && $score === null && $evaluationScore === null && $evaluationReason === '' && ! $postStatus && $postFeedback === '' && $decisionByRole === '' && $decisionByName === '') {
+                if (! $status && $reason === '' && ! $postStatus && $postFeedback === '' && $decisionByRole === '' && $decisionByName === '') {
                     return null;
                 }
 
@@ -419,9 +406,6 @@ trait InteractsWithMonthlyActivities
                     'status' => $status,
                     'reason' => $reason !== '' ? $reason : null,
                     'notes' => $reason !== '' ? $reason : null,
-                    'effectiveness_score' => $score,
-                    'evaluation_score' => $evaluationScore,
-                    'evaluation_reason' => $evaluationReason !== '' ? $evaluationReason : null,
                     'post_status' => $postStatus,
                     'post_feedback' => $postFeedback !== '' ? $postFeedback : null,
                     'decision_by_role' => $decisionByRole !== '' ? $decisionByRole : null,
@@ -623,6 +607,7 @@ trait InteractsWithMonthlyActivities
             'supplies',
             'team',
             'targetGroups',
+            'eventGoals',
             'workflowInstance.workflow.steps.role',
             'workflowInstance.workflow.steps.permission',
             'workflowInstance.currentStep.role',

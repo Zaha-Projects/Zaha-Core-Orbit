@@ -1,110 +1,326 @@
-# Follow-up and activity evaluation workflow
+# نظام التقييم والمتابعة — الدليل الكامل
 
-## Architecture and access
+هذا الدليل يشرح نظام تقييم الفعاليات الشهرية من أوله إلى آخره: الأدوار، المراحل، طريقة حساب كل نسبة، الإعدادات، الجداول، والتشغيل والاختبار.
 
-The implementation extends the existing `MonthlyActivity`, branch assignment, Spatie Permission, audit-log, localization, and Blade architecture. It intentionally retains the legacy evaluation-response tables for backward compatibility. A follow-up officer has one primary/assigned branch and every query and policy action is scoped to it. Evaluation officers use global read permissions and cannot verify, submit, change visibility, or manage forms.
+> النظام القديم (بطاقة «المتابعة والتقييم» في صفحة تعديل الفعالية، وتقييمات الاحتياجات /10 و/100، و«رضا الجمهور %»، وأسئلة التقييم في البيانات المرجعية، وصفحة إسناد مسؤولي التقييم) أُزيل بالكامل. بياناته القديمة باقية في قاعدة البيانات كأرشيف ولا يقرأها الكود أو يكتبها.
 
-## Workflow
+---
 
-Approved activity plan → activity executed → post-execution completion submitted → follow-up officer verifies every submitted leaf value → incorrect values retain the original and record a typed correction → follow-up officer answers the active configurable form → the server calculates a weighted score out of 10 in one database transaction → activity becomes `evaluated` / `Evaluated` → branch relations officer selects `branch_only` or `authorized_users` → evaluation officer can always review the result.
+## المحتوى
+- [الأدوار](#الأدوار)
+- [مراحل التقييم](#مراحل-التقييم)
+- [1. التقييم القبلي](#1-التقييم-القبلي)
+- [2. مراجعة بيانات ما بعد التنفيذ](#2-مراجعة-بيانات-ما-بعد-التنفيذ)
+- [3. التقييم بعد التنفيذ](#3-التقييم-بعد-التنفيذ)
+- [4. التقييم العام للفرع](#4-التقييم-العام-للفرع)
+- [الإعدادات](#الإعدادات)
+- [البنية التقنية](#البنية-التقنية)
+- [الصلاحيات](#الصلاحيات)
+- [التشغيل والتهيئة](#التشغيل-والتهيئة)
+- [الاختبارات](#الاختبارات)
+- [بنود مؤقتة بانتظار قرار](#بنود-مؤقتة-بانتظار-قرار)
 
-Verification decisions store the field path, label/type, immutable submitted JSON value, corrected JSON value, decision, note, user, and timestamp. Audit logs record verification, evaluation, and visibility changes. Evaluation answers snapshot bilingual text, range, weight, score, and weighted score so historical results remain readable after configuration changes.
+---
 
-## Permissions
+## الأدوار
 
-- Follow-up: `evaluation.view_branch`, `evaluation.submit_branch`, `post_execution.view_branch`, `post_execution.verify_branch`, `branches.view.own`.
-- Evaluation officer: `evaluation.view_all`, `post_execution.view_all`, `branches.view.all` (read-only).
-- Branch relations officer: `evaluation.view_branch`, `evaluation.visibility.manage`.
-- Main relations manager/admin: global view plus form/question/visibility management; `super_admin` retains all permissions.
+| الدور | الكود | عمله في التقييم |
+|---|---|---|
+| مسؤول المتابعة | `followup_officer` | يراجع بيانات ما بعد التنفيذ، ثم يُدخل التقييم بعد التنفيذ لفروعه. يحتفظ بـ `branches.view.all` و`branches.view.own`. |
+| مسؤول التقييم | `evaluation_officer` | يُجري التقييم القبلي لكل الفروع، ويرى كل التقييمات والتقييم العام للفروع. |
+| التقييم والمتابعة (عرض) | `evaluation_followup_viewer` | عرض فقط: التقييمات، التقييمات القبلية، التقييم العام للفروع. |
+| مسؤول العلاقات في الفرع | `relations_officer` | يرى تقييمات فرعه ويتحكم بظهور النتيجة. |
+| مدير العلاقات | `relations_manager` | عرض شامل، إدارة نماذج وأسئلة التقييم، التقييم العام للفروع. |
+| مدير النظام | `super_admin` | كل الصلاحيات، وإدارة أسئلة التقييم القبلي من البيانات المرجعية للعلاقات. |
 
-## Score
+---
 
-Each score is normalized to 1–10 using its configured minimum/maximum. The final value, consistently stored to two decimals, is `sum(normalized score × weight) / sum(weights)`. Required active questions must be answered. A unique constraint prevents duplicate final evaluations.
+## مراحل التقييم
 
-## Setup and development accounts
+```text
+اعتماد نهائي للخطة ──► التقييم القبلي (مسؤول التقييم)
+        │
+        ▼
+التنفيذ ──► إكمال ما بعد التنفيذ (الفرع) ──► اعتماد رئيس الفرع
+        │
+        ▼
+مراجعة بيانات ما بعد التنفيذ (مسؤول المتابعة)
+        │
+        ▼
+التقييم بعد التنفيذ (مسؤول المتابعة) ──► حالة الفعالية: evaluated
+        │
+        ▼
+التقييم العام للفرع (يُحسب تلقائيًا لأي فترة)
+```
 
-All previously executed seeders are commented out in `DatabaseSeeder`, and only the four evaluation workflow seeders are active. After `php artisan migrate`, run all four together with `php artisan db:seed`, or run them independently in order:
+---
 
-1. `php artisan db:seed --class=EvaluationWorkflowPermissionSeeder`
-2. `php artisan db:seed --class=FollowupOfficerUsersSeeder`
-3. `php artisan db:seed --class=EvaluationOfficerUsersSeeder`
-4. `php artisan db:seed --class=ActivityEvaluationFormSeeder`
+## 1. التقييم القبلي
 
-The user seeders follow the existing `BranchStaffUsersSeeder` convention: deterministic `@zaha.test` emails, sequential phone numbers, `updateOrCreate`, and `syncRoles`. Follow-up accounts use `followup-officer.branch01@zaha.test` and continue sequentially per branch; evaluation accounts use `evaluation-officer01@zaha.test` through `evaluation-officer03@zaha.test`. Development credentials are intentionally omitted from this technical log.
+- **المسار:** `/dashboard/pre-evaluations` (`evaluations.pre.*`)، الكود في `PreEvaluationService` و`PreEvaluationController`.
+- **متى:** عند الاعتماد النهائي للفعالية (`status = approved`) يصل إشعار لكل مسؤولي التقييم (`activity_pre_evaluation_required`). الفعاليات المؤهلة تحددها `evaluation.pre_evaluation.eligible_statuses`.
+- **لا يوقف المسار:** الفعالية تكمل طريقها سواء قُيّمت قبليًا أم لا. إذا نُفذت قبل تقييمها تخرج من قائمة الانتظار.
+- **لا يُعدّل** بعد الإرسال، ولا يُكرر للفعالية نفسها (قيد فريد).
 
-Run the suite with `php artisan test`. Existing JSON completion data is synchronized lazily into verification records, avoiding a destructive production backfill and preserving legacy screens.
+### الأسئلة
+1. **«هل الفعالية بحاجة إلى هذا الاحتياج؟»**: لكل احتياجات التنفيذ الشهرية، طلبها الفرع أم لا. تتطابق الإجابة إذا وافقت ما فعّله الفرع.
+2. **أسئلة التفاصيل:** لكل احتياج طلبه الفرع. الأسئلة يديرها مدير النظام من تبويب «أسئلة التقييم القبلي» في البيانات المرجعية للعلاقات (جدول `pre_evaluation_questions`). يُعرض بجانب كل سؤال ما أدخله الفرع (`context_fields`). يُعتبر أن مسؤول العلاقات يرى ما أدخله مناسبًا، فإجابة «نعم» من المقيّم = تطابق.
+3. **ملاءمة الفئة المستهدفة** و**ملاءمة الفعالية لأهداف المركز**: ملائم جدًا 100، ملائم 75، متوسط 50، غير ملائم 0.
 
-## Seeded user log
+### النتيجة
+```text
+نسبة التطابق = الإجابات المتطابقة ÷ عدد الأسئلة × 100
+```
+تدخل نسبة التطابق وملاءمة الفئة وملاءمة الأهداف في مؤشر «كفاءة الخطط».
 
-The seeders print this table after execution via Symfony Console. The rows below are generated from the configured branch records in `config/branches.php`; evaluation officers are global.
+---
 
-| Name | Email | Branch | Role Code | Role Name |
-|---|---|---|---|---|
-| مسؤول متابعة - المنصورة | followup-officer.branch01@zaha.test | مركز زها الثقافي - المنصورة | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - اربد طارق | followup-officer.branch02@zaha.test | مركز زها الثقافي - اربد طارق | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - عجلون | followup-officer.branch03@zaha.test | مركز زها الثقافي - عجلون | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - جرش | followup-officer.branch04@zaha.test | مركز زها الثقافي - جرش | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - المفرق | followup-officer.branch05@zaha.test | مركز زها الثقافي - المفرق | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - الرمثا | followup-officer.branch06@zaha.test | مركز زها الثقافي - الرمثا | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - المشارع | followup-officer.branch07@zaha.test | مركز زها الثقافي - المشارع | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - الرصيفة | followup-officer.branch08@zaha.test | مركز زها الثقافي - الرصيفة | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - الهاشمية | followup-officer.branch09@zaha.test | مركز زها الثقافي - الهاشمية | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - مأدبا | followup-officer.branch10@zaha.test | مركز زها الثقافي - مأدبا | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - ماعين | followup-officer.branch11@zaha.test | مركز زها الثقافي - ماعين | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - دير علا | followup-officer.branch12@zaha.test | مركز زها الثقافي - دير علا | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - الكرك | followup-officer.branch13@zaha.test | مركز زها الثقافي - الكرك | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - الطفيلة | followup-officer.branch14@zaha.test | مركز زها الثقافي - الطفيلة | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - معان | followup-officer.branch15@zaha.test | مركز زها الثقافي - معان | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - العقبة | followup-officer.branch16@zaha.test | مركز زها الثقافي - العقبة | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - غور الصافي | followup-officer.branch17@zaha.test | مركز زها الثقافي - غور الصافي | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - خلدا | followup-officer.branch18@zaha.test | مركز زها الثقافي - خلدا | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - أم عمر الفيصل | followup-officer.branch19@zaha.test | مركز زها الثقافي - أم عمر الفيصل | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - باب الواد | followup-officer.branch20@zaha.test | مركز زها الثقافي - باب الواد | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - طارق | followup-officer.branch21@zaha.test | مركز زها الثقافي - طارق | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - المستندة | followup-officer.branch22@zaha.test | مركز زها الثقافي - المستندة | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - الزهور | followup-officer.branch23@zaha.test | مركز زها الثقافي - الزهور | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - أبو علندا | followup-officer.branch24@zaha.test | مركز زها الثقافي - أبو علندا | followup_officer | مسؤول المتابعة |
-| مسؤول متابعة - التقوى | followup-officer.branch25@zaha.test | مركز زها الثقافي - التقوى | followup_officer | مسؤول المتابعة |
-| مسؤول التقييم 01 | evaluation-officer01@zaha.test | جميع الفروع | evaluation_officer | مسؤول التقييم |
-| مسؤول التقييم 02 | evaluation-officer02@zaha.test | جميع الفروع | evaluation_officer | مسؤول التقييم |
-| مسؤول التقييم 03 | evaluation-officer03@zaha.test | جميع الفروع | evaluation_officer | مسؤول التقييم |
+## 2. مراجعة بيانات ما بعد التنفيذ
 
-## Follow-up workspace interface
+- بعد اعتماد رئيس الفرع لما بعد التنفيذ، يصل لمسؤول المتابعة إشعار برابط شاشة المراجعة (`evaluations.verification.review`).
+- يراجع كل قيمة: «صحيح» أو «غير صحيح» مع القيمة الصحيحة وسبب التصحيح. القيمة الأصلية تبقى محفوظة، وكل تصحيح مسجّل.
+- لا يبدأ التقييم قبل اكتمال المراجعة.
 
-The `followup_officer` sidebar is intentionally isolated from the shared role menu. Its final order is: Dashboard, Monthly Plans, Awaiting Evaluation, Previous Evaluations, User Directory, Profile. Other roles continue to use the existing shared sidebar.
+---
 
-The branch-scoped workspace uses reusable `MonthlyActivity` scopes for follow-up branch ownership, completed post-execution payloads, pending evaluations, completed evaluations, and the authenticated user's responsible relationship. The dashboard includes current-month statistics, workflow counts, urgent review actions, upcoming plans, recent evaluations, branch performance, and verification totals. No cross-branch comparison is shown.
+## 3. التقييم بعد التنفيذ
 
-### Follow-up routes
+- **المسار:** `/dashboard/evaluations/activities/{activity}/create`.
+- **الكود:** `ActivityEvaluationService::submit` و`PostExecutionEvaluationService`.
+- **بعد الإرسال:** تصبح حالة الفعالية `evaluated`، وتُحفظ النتيجة في `monthly_activities.evaluation_score` كنسبة مئوية.
 
-- `followup.dashboard`
-- `followup.monthly-plans`
-- `followup.monthly-plans.show`
-- `followup.awaiting-evaluation`
-- `followup.evaluations.index`
-- Existing protected workflow routes remain in use for verification, evaluation creation, and historical evaluation details.
+الشاشة فيها 6 أقسام، كلها إلزامية:
 
-### Follow-up permissions
+| القسم | ما يُدخل | النتيجة المحفوظة في `activity_evaluations` |
+|---|---|---|
+| نموذج التقييم (الأسئلة) | درجة لكل سؤال ضمن حدوده | `normalized_score` من 1 إلى 10 |
+| نسب الرضا | متلقو الخدمة، الشركاء (يقبل «لا ينطبق»)، الموظفون: النسبة وعدد المستجيبين وطريقة الجمع | `satisfaction_percent` |
+| الحضور الملائم | الحضور الكلي، الحضور الملائم للفئة | `suitable_attendance_percent` |
+| مطابقة التنفيذ للخطة | المكان، الفئة المستهدفة (يُعرض المخطط بجانبهما) | `location_conformity_score`، `target_group_conformity_score` |
+| قياس الأثر | نسبة تقديرية 0–100 مع السبب | `impact_percent` |
+| تقييم الأقسام الداخلية | 14 بندًا موزعة على 6 أقسام | `departments_percent` |
 
-- `followup.dashboard.view`
-- `followup.monthly_plans.view`
-- `followup.post_execution.view`
-- `followup.post_execution.verify`
-- `followup.evaluations.create`
-- `followup.evaluations.view`
-- `users.directory.view`
-- `profile.view`
+### طريقة الحساب
+- **درجة النموذج:** كل إجابة تُحوّل إلى 1–10 حسب حدّي السؤال، ثم:
+  ```text
+  normalized_score = مجموع(الدرجة المحوّلة × الوزن) ÷ مجموع الأوزان
+  ```
+- **النسبة المئوية للفعالية:** `evaluation_score = normalized_score × 10`.
+- **الرضا:** متوسط الفئات المنطبقة فقط.
+- **الحضور الملائم:**
+  ```text
+  نسبة الحضور الملائم = الحضور الملائم ÷ الحضور الكلي × 100
+  ```
+  الحضور الملائم لا يتجاوز الحضور الكلي.
+- **مطابقة الخطة:**
 
-The “My Relationship” filter uses the existing activity ownership data (`created_by` and `responsible_party`) rather than introducing a duplicate relationship table.
+  | البند | الخيار | الدرجة |
+  |---|---|---|
+  | المكان | نُفذت في المكان المخطط | 100 |
+  | المكان | تغيّر بموافقة مسبقة | 50 |
+  | المكان | تغيّر دون موافقة | 0 |
+  | الفئة المستهدفة | مطابقة | 100 |
+  | الفئة المستهدفة | جزئيًا | 50 |
+  | الفئة المستهدفة | غير مطابقة | 0 |
 
-## Visual identity and unified calendar
+- **الأقسام:** متوسط بنود كل قسم، ثم متوسط الأقسام. «لا ينطبق» يُستبعد. البنود المرتبطة باحتياج لم يطلبه الفرع تأتي مبدئيًا «لا ينطبق».
 
-All follow-up and evaluation routes load the shared evaluation visual-identity stylesheet. The primary surface and action gradient is `linear-gradient(135deg, #00a9c4, #2fc9e2)`, with matching accessible dark and soft cyan tokens.
+### بنود تقييم الأقسام
 
-`followup.monthly-plans` now delegates to the production monthly-plans index used by `role.relations.activities.index`. This guarantees the same FullCalendar implementation, navigation, filters, status rendering, assets, and data-loading behavior instead of maintaining a duplicate calendar. Follow-up officers remain branch-scoped by the existing branch visibility service; evaluation officers use their global monthly-plan permission. Filters and previous/next navigation preserve the follow-up URL.
+| القسم | البنود (الدرجات) |
+|---|---|
+| الاتصال | بطاقات الدعوة (نعم 100 / لا 0)، التغطية الإعلامية (نعم 100 / لا 0) |
+| الصيانة | تم التأمين (نعم 100 / لا 0) |
+| الإداري | تأمين المواصلات (نعم 100 / لا 0) |
+| العلاقات | كتب الشكر، الهدايا والدروع (نعم 100 / لا 0)، المخاطبة في الوقت المناسب (قبل 5 أيام أو أكثر 100 / قبل 2–4 أيام 80 / قبل يوم أو أقل 0) |
+| العهدة | التأمين (نعم 100 / ناقص 50 / لا 0)، جودة المواد (ذات جودة 100 / جيدة 50 / غير جيدة 0) |
+| التطوع | العدد، الملاءمة للفئة، الكفاءة، الطرح على المنصة (نعم 100 / لا 0)، مصدر المتطوعين (المنصة 100 / ضابط ارتباط التطوع 50 / أخرى 0) |
 
-## Evaluation officer dashboard and navigation
+### الظهور
+مسؤول العلاقات في الفرع يحدد ظهور نتيجة التقييم للفرع.
 
-The evaluation dashboard now presents global, real-data KPIs, verification distribution, evaluation completion rate, latest and low-scoring evaluations, branch performance, monthly score trends, and pending evaluations by branch. Aggregate queries remain branch-scoped automatically when the viewer does not hold `evaluation.view_all`.
+---
 
-For `evaluation_officer`, the sidebar keeps the standard monthly-plans link (`/dashboard/relations/monthly-activities`) and suppresses only the duplicate `?scope=all_branches` link. The underlying global read permission is unchanged; this is a navigation cleanup rather than a reduction in authorized evaluation visibility.
+## 4. التقييم العام للفرع
+
+- **المسار:** `/dashboard/branch-scorecard` (`evaluations.scorecard.index`) وصفحة تفاصيل لكل فرع (`evaluations.scorecard.show`).
+- **الكود:** `BranchScorecardService`.
+- **الفترات:** شهري، ربعي، نصف سنوي، سنوي، مخصص (من–إلى).
+- **الفعاليات المحسوبة:** المنفذة فعلًا، وآخر نسخة فقط من كل فعالية، داخل الفترة حسب تاريخ التنفيذ (أو التاريخ المقترح إن لم يُسجَّل).
+- **الترتيب:** حسب النتيجة النهائية، والنتائج المتساوية تأخذ الترتيب نفسه. الفرع بلا فعاليات منفذة في الفترة لا يُرتَّب.
+- **البيانات الناقصة:** المؤشر أو البند الذي لا بيانات له يُستبعد، ويُعاد توزيع وزنه على الباقي. ينطبق هذا على المؤشرات الرئيسية وعلى أجزاء كل مؤشر.
+
+### المؤشرات والأوزان
+
+| المؤشر | الوزن | طريقة الحساب |
+|---|---|---|
+| عدد الفعاليات | 5% | فعاليات الفرع ÷ فعاليات الفرع الأعلى عددًا في الفترة × 100 |
+| كفاءة الخطط | 20% | متوسط 5 أجزاء متساوية (التفاصيل أدناه) |
+| مطابقة الخطة | 20% | متوسط موزون لكل فعالية (التفاصيل أدناه) |
+| شمولية المجتمع المحلي | 10% | الفئات المستهدفة التي غطاها الفرع ÷ الفئات الفعالة × 100 |
+| عدد المستفيدين | 10% | مجموع الحضور الفعلي ÷ مجموع الحد الأدنى المخطط × 100، بحد أقصى 100 |
+| نسبة الرضا | 10% | متوسط `satisfaction_percent` |
+| قياس الأثر | 10% | متوسط `impact_percent` (إدخال يدوي مؤقت) |
+| فعاليات خارج الأجندة ذات تقييم مرتفع | 5% | الفعاليات خارج الأجندة التي نتيجتها ≥ 80% ÷ كل الفعاليات المقيّمة خارج الأجندة × 100 |
+| اكتفاء المركز بموارده الذاتية | 10% | الاحتياجات المطلوبة التي أُشّر عليها «متوفر في المركز» ÷ الاحتياجات المطلوبة × 100 |
+
+**أجزاء كفاءة الخطط** (لكل جزء 20%):
+- **التزامن مع الأجندة السنوية:** الفرق بالأيام الكاملة بين تاريخ التنفيذ وتاريخ الأجندة، دون استثناء العطل. ±3 أيام = 100، ±5 = 75، ±7 = 50، أكثر = 0.
+- **ملاءمة الفئة المستهدفة:** متوسط درجة المقيّم القبلي ونسبة الحضور الملائم.
+- **ملاءمة الفعالية لأهداف المركز:** درجة المقيّم القبلي. أهداف المركز هي جدول أهداف الفعالية `event_goals`.
+- **إشغال مرافق المركز:** الفعالية داخل المركز = 100، خارجه = 50. يُحسب متوسط الفرع، ثم يُحوَّل: 90% فأكثر = 100، من 80% إلى أقل من 90% = 75، أقل من 80% = 50.
+- **التقييم القبلي:** متوسط نسبة التطابق.
+
+**بنود مطابقة الخطة** (الوزن بين قوسين):
+
+| البند (الوزن) | طريقة الحساب |
+|---|---|
+| المكان (10) | `location_conformity_score` |
+| الزمان (10) | 100 إذا نُفذت في اليوم المخطط، وإلا 0 |
+| الفئة المستهدفة (10) | `target_group_conformity_score` |
+| عدد الحضور الفعلي (10) | الفعلي ÷ المخطط، بحد أقصى 100 |
+| احتياجات الفعالية (40) | `departments_percent` |
+| فريق العمل (20) | الحضور الفعلي للفرق ÷ العدد المخطط |
+
+---
+
+## الإعدادات
+
+كل القوائم والدرجات والأوزان في `config/evaluation.php`، وتُعدَّل دون تغيير الكود:
+
+| المفتاح | المحتوى |
+|---|---|
+| `satisfaction` | فئات الرضا وطرق الجمع |
+| `conformity` | خيارات ودرجات مطابقة المكان والفئة. أسماء المفاتيح (`location`، `target_group`) مرتبطة بأعمدة الجدول، فلا تُغيَّر. |
+| `departments` | الأقسام وبنودها، وخياراتها ودرجاتها، والاحتياج المرتبط بكل بند |
+| `pre_evaluation` | الحالات المؤهلة للتقييم القبلي ومقياس الملاءمة |
+| `scorecard` | أوزان المؤشرات، أجزاء كفاءة الخطط، شرائح التزامن والإشغال، بنود المطابقة، حد التقييم المرتفع (80) |
+
+بعد أي تعديل على الإعدادات في الإنتاج نفّذ `php artisan config:cache`.
+
+---
+
+## البنية التقنية
+
+```text
+app/Modules/Evaluation/
+  Http/Controllers/   PreEvaluationController, BranchScorecardController
+  Models/             PreEvaluation, PreEvaluationQuestion, PreEvaluationAnswer,
+                      SatisfactionScore, DepartmentScore
+  Services/           PreEvaluationService, PostExecutionEvaluationService,
+                      BranchScorecardService
+app/Services/ActivityEvaluationService.php                    إرسال التقييم بعد التنفيذ
+app/Http/Controllers/Web/Evaluation/ActivityEvaluationsController.php
+config/evaluation.php
+resources/views/pages/evaluation/                         _post_execution_*, pre/, scorecard/
+```
+
+### الجداول
+
+| الجدول | المحتوى |
+|---|---|
+| `activity_evaluations` | التقييم النهائي لكل فعالية: النموذج والنسب والمطابقة والأثر |
+| `activity_evaluation_answers` | إجابات أسئلة النموذج |
+| `evaluation_forms` / `evaluation_questions` | النماذج وأسئلتها. الأسئلة القديمة بلا نموذج معطّلة. |
+| `post_execution_verifications` | مراجعة بيانات ما بعد التنفيذ |
+| `evaluation_satisfaction_scores` | نسب الرضا لكل فئة |
+| `evaluation_department_scores` | إجابات بنود الأقسام |
+| `pre_evaluations` / `pre_evaluation_answers` / `pre_evaluation_questions` | التقييم القبلي |
+
+الجداول الجديدة مربوطة بـ `subject_type` / `subject_id` (حاليًا `monthly_activity`)، فيمكن لاحقًا تقييم الإفطارات الرمضانية والبازارات بالبنية نفسها.
+
+**أرشيف لا يستخدمه الكود:**
+- الجداول `monthly_activity_evaluation_responses` و`monthly_activity_followups`.
+- الأعمدة `evaluation_reason` و`audience_satisfaction_percent` و`evaluation_assigned_user_id` و`evaluation_assigned_at` في `monthly_activities`.
+
+يمكن حذفها لاحقًا بترحيل مستقل بعد أخذ نسخة احتياطية.
+
+---
+
+## الصلاحيات
+
+يزرعها `EvaluationWorkflowPermissionSeeder` و`EvaluationWorkflowAccessSeeder`.
+
+| الدور | الصلاحيات |
+|---|---|
+| مسؤول المتابعة | `evaluation.view_branch`، `evaluation.submit_branch`، `post_execution.view_branch`، `post_execution.verify_branch`، `branches.view.own`، وصلاحيات مساحة العمل `followup.*`. يحتفظ أيضًا بـ `branches.view.all` حسب القرار. |
+| مسؤول التقييم | `evaluation.view_all`، `post_execution.view_all`، `branches.view.all`، `evaluation.pre.submit`، `evaluation.scorecard.view` |
+| التقييم والمتابعة (عرض) | `evaluation.view_all`، `post_execution.view_all`، `evaluation.scorecard.view` |
+| مسؤول العلاقات في الفرع | `evaluation.view_branch`، `evaluation.visibility.manage` |
+| مدير العلاقات | `evaluation.view_all`، `evaluation.forms.manage`، `evaluation.questions.manage`، `evaluation.visibility.manage`، `post_execution.view_all`، `evaluation.scorecard.view` |
+
+**المسارات الرئيسية:**
+
+| المسار | الغرض |
+|---|---|
+| `followup.*` | مساحة عمل مسؤول المتابعة |
+| `evaluations.dashboard`، `evaluations.index` | لوحة التقييمات وقائمتها |
+| `evaluations.verification.*` | مراجعة بيانات ما بعد التنفيذ |
+| `evaluations.create`، `evaluations.store`، `evaluations.show` | التقييم بعد التنفيذ |
+| `evaluations.pre.*` | التقييم القبلي |
+| `evaluations.scorecard.*` | التقييم العام للفروع |
+| `evaluation.forms.*` | إدارة النماذج والأسئلة |
+
+---
+
+## التشغيل والتهيئة
+
+على قاعدة موجودة:
+
+```bash
+php artisan migrate
+php artisan db:seed --class=EvaluationWorkflowPermissionSeeder
+php artisan db:seed --class=PreEvaluationQuestionSeeder
+php artisan db:seed --class=ActivityEvaluationFormSeeder   # نموذج التقييم الافتراضي إن لم يوجد
+php artisan optimize:clear
+```
+
+ترحيلات نظام التقييم الحالية (بالترتيب):
+
+| الترحيل | المحتوى |
+|---|---|
+| `2026_12_12_000100_create_post_execution_evaluation_tables` | الرضا والأقسام والحضور الملائم. ينسخ «رضا الجمهور» القديم إلى رضا متلقي الخدمة. |
+| `2026_12_12_000200_create_pre_evaluation_tables` | التقييم القبلي |
+| `2026_12_12_000300_add_plan_conformity_to_activity_evaluations` | مطابقة المكان والفئة |
+| `2026_12_12_000400_add_impact_to_activity_evaluations` | قياس الأثر |
+| `2026_12_12_000500_unify_evaluation_score_and_retire_legacy_questions` | يحوّل `evaluation_score` إلى نسبة مئوية، ويعطّل أسئلة التقييم القديمة |
+
+**حسابات التطوير** (من السيدرات):
+- مسؤولو المتابعة: `followup-officer.branch01@zaha.test` وما يليه، واحد لكل فرع (`FollowupOfficerUsersSeeder`).
+- مسؤولو التقييم: `evaluation-officer01@zaha.test` إلى `evaluation-officer03@zaha.test` (`EvaluationOfficerUsersSeeder`).
+
+كلمات المرور غير مذكورة هنا عمدًا.
+
+---
+
+## الاختبارات
+
+> ⚠️ شغّل الاختبارات على قاعدة منفصلة فقط. `RefreshDatabase` يمسح القاعدة بالكامل.
+
+```bash
+DB_DATABASE=orbit_testing vendor/bin/phpunit tests/Feature/PostExecutionEvaluationTest.php
+DB_DATABASE=orbit_testing vendor/bin/phpunit tests/Feature/PreEvaluationTest.php
+DB_DATABASE=orbit_testing vendor/bin/phpunit tests/Feature/BranchScorecardTest.php
+DB_DATABASE=orbit_testing vendor/bin/phpunit tests/Feature/ActivityEvaluationWorkflowTest.php
+```
+
+| ملف الاختبار | ما يغطيه |
+|---|---|
+| `PostExecutionEvaluationTest` | الرضا، الحضور الملائم، المطابقة، الأثر، الأقسام، والتحقق من المدخلات |
+| `PreEvaluationTest` | الأهلية، الأسئلة، نسبة التطابق، الإشعار، الصلاحيات، إدارة الأسئلة |
+| `BranchScorecardTest` | الفترات، الشرائح، كل المؤشرات، الترتيب، الصلاحيات |
+| `ActivityEvaluationWorkflowTest` | المسار الكامل من المراجعة إلى التقييم |
+
+`phpunit` يقبل ملفًا واحدًا في كل أمر.
+
+بعض الاختبارات القديمة تفشل في بيئة بلا امتداد PHP `intl` (`HijriDateFormatter`). الاختبارات الجديدة تتجاوز ذلك. لتشغيل الكل ثبّت `php-intl`.
+
+---
+
+## بنود مؤقتة بانتظار قرار
+
+| البند | الوضع الحالي |
+|---|---|
+| قياس الأثر | إدخال يدوي (0–100 + السبب) لكل فعالية، لحين اعتماد صيغة. عند اعتمادها يُستبدل `impact()` في `BranchScorecardService` دون تغيير الوزن. |
+| خيارات مطابقة المكان والفئة ودرجاتها | اقتراح مبدئي في `config/evaluation.php`. |
+| أوزان المؤشرات وشرائحها | معتمدة كما في الجدول أعلاه، وقابلة للتعديل من الإعدادات. |

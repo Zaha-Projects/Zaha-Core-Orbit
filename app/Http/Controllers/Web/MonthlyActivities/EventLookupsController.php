@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Web\MonthlyActivities;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\DepartmentUnit;
-use App\Models\EvaluationQuestion;
 use App\Modules\Events\Models\EventCategory;
 use App\Modules\Events\Models\EventStatusLookup;
 use App\Models\ZahaTimeOption;
@@ -17,7 +16,6 @@ class EventLookupsController extends Controller
 {
     public function index()
     {
-        $evaluationQuestions = EvaluationQuestion::query()->orderBy('sort_order')->orderBy('question')->get();
         $departments = Department::query()->orderBy('sort_order')->orderBy('name')->get();
         $departmentUnits = DepartmentUnit::query()->orderBy('sort_order')->orderBy('name')->get();
         $eventCategories = EventCategory::query()->with('department')->orderBy('sort_order')->orderBy('name')->get();
@@ -25,7 +23,6 @@ class EventLookupsController extends Controller
         $zahaTimeOptions = ZahaTimeOption::query()->orderBy('sort_order')->orderBy('name')->get();
 
         return view('pages.monthly_activities.lookups.admin', compact(
-            'evaluationQuestions',
             'departments',
             'departmentUnits',
             'eventCategories',
@@ -112,50 +109,6 @@ class EventLookupsController extends Controller
         ]);
 
         return back()->with('status', 'تم تحديث الوحدة/القسم.');
-    }
-
-    public function storeEvaluationQuestion(Request $request)
-    {
-        $data = $request->validate([
-            'question' => ['required', 'string', 'max:255'],
-            'answer_type' => ['required', 'in:score_5,text'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-        ]);
-
-        EvaluationQuestion::create([
-            'question' => $data['question'],
-            'answer_type' => $data['answer_type'],
-            'sort_order' => $data['sort_order'] ?? 0,
-            'is_active' => true,
-            'created_by' => $request->user()->id,
-        ]);
-
-        return back()->with('status', 'تم إضافة سؤال تقييم.');
-    }
-
-    public function updateEvaluationQuestion(Request $request, EvaluationQuestion $evaluationQuestion)
-    {
-        if ($request->input('action_type') === 'delete') {
-            $evaluationQuestion->delete();
-
-            return back()->with('status', 'تم حذف سؤال التقييم.');
-        }
-
-        $data = $request->validate([
-            'question' => ['required', 'string', 'max:255'],
-            'answer_type' => ['required', 'in:score_5,text'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
-
-        $evaluationQuestion->update([
-            'question' => $data['question'],
-            'answer_type' => $data['answer_type'],
-            'sort_order' => $data['sort_order'] ?? 0,
-            'is_active' => (bool) ($data['is_active'] ?? false),
-        ]);
-
-        return back()->with('status', 'تم تحديث سؤال التقييم.');
     }
 
     public function storeDepartmentUnit(Request $request)

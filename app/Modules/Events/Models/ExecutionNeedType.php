@@ -44,7 +44,7 @@ class ExecutionNeedType extends Model
         'execution_team' => ['team_groups', 'team_members', 'work_teams_count'],
         'volunteers' => ['needs_volunteers', 'required_volunteers', 'volunteer_age_from', 'volunteer_age_to', 'volunteer_age_range', 'volunteer_need', 'volunteer_gender', 'volunteer_tasks_summary'],
         'official_correspondence' => ['needs_official_correspondence', 'official_correspondence_reason', 'official_correspondence_target', 'official_correspondence_brief'],
-        'media_coverage' => ['needs_media_coverage', 'media_coverage_notes'],
+        'media_coverage' => ['needs_media_coverage', 'media_coverage_notes', 'media_coverage_types', 'media_coverage_other'],
         'supplies' => ['requires_supplies', 'supplies', 'supplies_count'],
         'official_sponsorship' => ['has_sponsor', 'sponsors', 'sponsors_count'],
         'external_partners' => ['has_partners', 'partners', 'partners_count'],
@@ -60,6 +60,7 @@ class ExecutionNeedType extends Model
     ];
 
     public const MONTHLY_PAYLOAD_SECTIONS = [
+        'media_coverage' => 'media_coverage',
         'ceremony_agenda' => 'ceremony', 'transport' => 'transport', 'maintenance_workers' => 'maintenance',
         'gifts_shields' => 'gifts', 'programs_participation' => 'programs', 'certificates' => 'certificates',
         'thanks_letters' => 'thanks_letters', 'invitations' => 'invitations',

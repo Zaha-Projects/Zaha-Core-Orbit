@@ -126,6 +126,15 @@
             <li class="side-item {{ $currentRoute === 'dashboard' ? 'selected' : '' }}">
                 <a href="{{ route('dashboard') }}"><i class="fas fa-gauge-high"></i><span data-i18n="menu_dashboard">{{ __('app.common.dashboard') }}</span></a>
             </li>
+            @if($user?->can('evaluation.pre.submit') || ($user?->hasRole('evaluation_followup_viewer') && $user?->can('evaluation.view_all')))
+                <li class="side-item {{ request()->routeIs('evaluations.pre.*') ? 'selected' : '' }}"><a href="{{ route('evaluations.pre.index') }}"><i class="fas fa-clipboard-list"></i><span>التقييم القبلي</span></a></li>
+            @endif
+            @can('evaluation.scorecard.view')
+                <li class="side-item {{ request()->routeIs('evaluations.scorecard.*') ? 'selected' : '' }}"><a href="{{ route('evaluations.scorecard.index') }}"><i class="fas fa-ranking-star"></i><span>التقييم العام للفروع</span></a></li>
+            @endcan
+            @if($user?->hasRole('evaluation_followup_viewer') && $user?->can('evaluation.view_all'))
+                <li class="side-item {{ request()->routeIs('evaluations.index') || request()->routeIs('evaluations.show') ? 'selected' : '' }}"><a href="{{ route('evaluations.index') }}"><i class="fas fa-clipboard-check"></i><span>تقييمات الفعاليات</span></a></li>
+            @endif
             <li class="side-item {{ request()->routeIs('profile.*') ? 'selected' : '' }}">
                 <a href="{{ route('profile.show') }}"><i class="fas fa-user"></i><span>الملف الشخصي</span></a>
             </li>

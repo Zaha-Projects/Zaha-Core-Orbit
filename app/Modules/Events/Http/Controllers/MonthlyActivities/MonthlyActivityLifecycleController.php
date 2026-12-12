@@ -65,7 +65,6 @@ class MonthlyActivityLifecycleController extends Controller
         }
 
         $data = $request->validate([
-            ...$this->evaluationSummaryRules(),
             'actual_date' => ['nullable', 'date'],
             'actual_attendance' => ['nullable', 'integer', 'min:0'],
             'execution_needs_followup' => ['nullable', 'array'],
@@ -123,16 +122,11 @@ class MonthlyActivityLifecycleController extends Controller
                 ->with('status', 'تم إرسال ما بعد التنفيذ لاعتماد رئيس الفرع.');
         }
 
-        $evaluationOfficer = $this->branchScopedRoleUsers('evaluation_officer', (int) $monthlyActivity->branch_id)->first();
         $followupUsers = $this->branchScopedRoleUsers('followup_officer', (int) $monthlyActivity->branch_id);
 
         $monthlyActivity->update([
             'actual_date' => $data['actual_date'] ?? $monthlyActivity->actual_date,
             'actual_attendance' => $data['actual_attendance'] ?? $monthlyActivity->actual_attendance,
-            'evaluation_score' => $data['evaluation_score'] ?? $monthlyActivity->evaluation_score,
-            'evaluation_reason' => $data['evaluation_reason'] ?? $monthlyActivity->evaluation_reason,
-            'evaluation_assigned_user_id' => $evaluationOfficer?->id,
-            'evaluation_assigned_at' => $evaluationOfficer ? now() : null,
             'execution_needs_followup' => $executionNeedsFollowup === [] ? null : $executionNeedsFollowup,
             'post_execution_payload' => $postExecutionPayload,
             'status' => 'closed',
@@ -144,26 +138,14 @@ class MonthlyActivityLifecycleController extends Controller
             $followupUsers,
             'monthly_post_execution_approved_followup',
             'تم اعتماد ما بعد التنفيذ للمتابعة',
-            "تم اعتماد ما بعد التنفيذ للنشاط ({$monthlyActivity->title}) من رئيس الفرع وأصبح جاهزًا للمتابعة.",
-            route('role.relations.activities.edit', ['monthlyActivity' => $monthlyActivity->id, 'mode' => 'post']),
+            "تم اعتماد ما بعد التنفيذ للنشاط ({$monthlyActivity->title}) من رئيس الفرع وأصبح جاهزًا للمراجعة والتقييم.",
+            route('evaluations.verification.review', $monthlyActivity->id),
             ['monthly_activity_id' => $monthlyActivity->id]
         );
-
-        if ($evaluationOfficer) {
-            $notificationService->notifyUsers(
-                collect([$evaluationOfficer]),
-                'monthly_post_execution_approved_evaluation',
-                'تم تحويل نشاط للتقييم',
-                "تم اعتماد ما بعد التنفيذ للنشاط ({$monthlyActivity->title}) وتحويله إليك للتقييم.",
-                route('role.relations.activities.edit', ['monthlyActivity' => $monthlyActivity->id, 'mode' => 'post']),
-                ['monthly_activity_id' => $monthlyActivity->id]
-            );
-        }
 
         $this->closeLifecycle($monthlyActivity, $lifecycle);
 
         $this->logWorkflowAction('closed', $monthlyActivity, $request, 'closed', [
-            'evaluation_score' => $monthlyActivity->evaluation_score,
             'post_execution_approved_by' => $request->user()->id,
         ]);
 

@@ -463,6 +463,7 @@
                         @endforelse
                     </div>
                     <div class="col-12 col-md-4"><strong>فئة أخرى:</strong> {{ $monthlyActivity->target_group_other ?? '-' }}</div>
+                    <div class="col-12">@include('pages.monthly_activities.activities._event_goals_summary', ['monthlyActivity' => $monthlyActivity])</div>
 
                     <div class="col-12"><hr></div>
                     <div class="col-12 col-md-4"><strong>عدد الحضور المتوقع:</strong> {{ $monthlyActivity->expected_attendance_range_label }}</div>

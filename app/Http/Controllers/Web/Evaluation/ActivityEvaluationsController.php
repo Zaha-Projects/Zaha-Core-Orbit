@@ -10,6 +10,7 @@ use App\Models\ActivityEvaluation;
 use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\EvaluationForm;
+use App\Modules\Evaluation\Services\PostExecutionEvaluationService;
 use App\Modules\Events\Models\MonthlyActivity;
 use App\Services\ActivityEvaluationService;
 use Illuminate\Http\Request;
@@ -45,21 +46,32 @@ class ActivityEvaluationsController extends Controller
     {
         $this->authorize('submit', $monthlyActivity);
         $form = EvaluationForm::query()->where('is_active', true)->with(['questions' => fn ($q) => $q->where('is_active', true)])->firstOrFail();
-        return view('pages.evaluation.create', compact('monthlyActivity', 'form'));
+        $postExecution = app(PostExecutionEvaluationService::class);
+
+        return view('pages.evaluation.create', [
+            'monthlyActivity' => $monthlyActivity,
+            'form' => $form,
+            'postExecution' => $postExecution,
+            'postExecutionDefaults' => $postExecution->defaults($monthlyActivity),
+        ]);
     }
 
     public function store(SubmitActivityEvaluationRequest $request, MonthlyActivity $monthlyActivity, ActivityEvaluationService $service)
     {
         $validated = $request->validated();
         $form = EvaluationForm::query()->where('is_active', true)->findOrFail((int) $validated['evaluation_form_id']);
-        $evaluation = $service->submit($monthlyActivity, $form, $request->user(), $validated['answers'], $validated['notes'] ?? null);
+        $postExecution = app(PostExecutionEvaluationService::class)->normalize($validated);
+        $evaluation = $service->submit($monthlyActivity, $form, $request->user(), $validated['answers'], $validated['notes'] ?? null, $postExecution);
         return redirect()->route('evaluations.show', $evaluation)->with('success', __('evaluation.messages.submitted'));
     }
 
     public function show(ActivityEvaluation $activityEvaluation)
     {
         $this->authorize('view', $activityEvaluation);
-        return view('pages.evaluation.show', ['evaluation' => $activityEvaluation->load(['activity.branch', 'form', 'answers', 'evaluator', 'activity.postExecutionVerifications.verifier'])]);
+        return view('pages.evaluation.show', [
+            'evaluation' => $activityEvaluation->load(['activity.branch', 'form', 'answers', 'evaluator', 'activity.postExecutionVerifications.verifier']),
+            'postExecutionSummary' => app(PostExecutionEvaluationService::class)->summary($activityEvaluation),
+        ]);
     }
 
     public function updateVisibility(UpdateEvaluationVisibilityRequest $request, ActivityEvaluation $activityEvaluation)

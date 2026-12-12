@@ -13,6 +13,7 @@ class EventReferenceDataSeeder extends Seeder
             DepartmentSeeder::class,
             EventTypeSeeder::class,
             TargetGroupSeeder::class,
+            EventGoalSeeder::class,
             MonitoringMethodSeeder::class,
             EventStatusLookupSeeder::class,
             // Categories are department-owned reference data, so run them only

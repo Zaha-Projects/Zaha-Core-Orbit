@@ -94,6 +94,7 @@ class MonthlyActivity extends Model
         'responsible_party',
         'agenda_event_id',
         'description',
+        'is_national_occasion',
         'has_sponsor',
         'has_partners',
         'has_official_attendance',
@@ -131,11 +132,7 @@ class MonthlyActivity extends Model
         'attendance_gap',
         'attendance_percentage',
         'attendance_notes',
-        'audience_satisfaction_percent',
         'evaluation_score',
-        'evaluation_reason',
-        'evaluation_assigned_user_id',
-        'evaluation_assigned_at',
         'media_coverage',
         'needs_media_coverage',
         'media_coverage_notes',
@@ -175,6 +172,7 @@ class MonthlyActivity extends Model
     ];
 
     protected $casts = [
+        'is_national_occasion' => 'boolean',
         'is_in_agenda' => 'boolean',
         'is_from_agenda' => 'boolean',
         'has_official_attendance' => 'boolean',
@@ -197,7 +195,6 @@ class MonthlyActivity extends Model
         'modified_proposed_date' => 'date',
         'rescheduled_date' => 'date',
         'actual_date' => 'date',
-        'evaluation_assigned_at' => 'datetime',
         'lock_at' => 'datetime',
         'is_official' => 'boolean',
         'time_from' => 'datetime:H:i',
@@ -408,6 +405,17 @@ class MonthlyActivity extends Model
 
     protected static function booted(): void
     {
+        // Goal selections are keyed by subject (no FK to monthly_activities),
+        // so remove them explicitly when an activity is permanently deleted.
+        static::deleted(function (self $activity) {
+            if (! method_exists($activity, 'isForceDeleting') || $activity->isForceDeleting()) {
+                EventGoalSelection::query()
+                    ->where('subject_type', EventSubjectTypes::MONTHLY_ACTIVITY)
+                    ->where('subject_id', $activity->getKey())
+                    ->delete();
+            }
+        });
+
         static::saving(function (self $activity) {
             if ($activity->expected_attendance_from !== null || $activity->expected_attendance_to !== null) {
                 $activity->expected_attendance = $activity->expected_attendance_to ?? $activity->expected_attendance_from;
@@ -464,11 +472,6 @@ class MonthlyActivity extends Model
         return (string) ($from ?? $to ?? $this->expected_attendance ?? '-');
     }
 
-
-    public function evaluationAssignee()
-    {
-        return $this->belongsTo(User::class, 'evaluation_assigned_user_id');
-    }
 
     public function scopeNotArchived($query)
     {
@@ -650,19 +653,22 @@ class MonthlyActivity extends Model
             ->withTimestamps();
     }
 
-    public function evaluationResponses()
+    public function eventGoals()
     {
-        return $this->hasMany(MonthlyActivityEvaluationResponse::class);
-    }
-
-    public function followups()
-    {
-        return $this->hasMany(MonthlyActivityFollowup::class);
+        return $this->belongsToMany(EventGoal::class, 'event_goal_selections', 'subject_id', 'event_goal_id')
+            ->withPivotValue('subject_type', EventSubjectTypes::MONTHLY_ACTIVITY)
+            ->withPivot('custom_text', 'amount')
+            ->withTimestamps();
     }
 
     public function postExecutionVerifications()
     {
         return $this->hasMany(PostExecutionVerification::class);
+    }
+
+    protected static function newFactory()
+    {
+        return \Database\Factories\MonthlyActivityFactory::new();
     }
 
     public function activityEvaluation()
