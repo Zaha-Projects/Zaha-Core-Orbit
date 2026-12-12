@@ -21,6 +21,16 @@
                 </table></div>
             @endif
 
+            @if (($postExecutionSummary['conformity'] ?? []) !== [])
+                <h3 class="h6 fw-bold">{{ __('evaluation.post.conformity_title') }}</h3>
+                <div class="table-responsive mb-3"><table class="table table-sm align-middle">
+                    <tbody>@foreach ($postExecutionSummary['conformity'] as $row)
+                        <tr><td>{{ $row['label'] }}</td><td>{{ $row['option'] }}</td><td>{{ $fmt($row['score']) }}</td></tr>
+                    @endforeach</tbody>
+                </table></div>
+                @if (filled($postExecutionSummary['conformity_notes'] ?? null))<p class="small text-muted">{{ $postExecutionSummary['conformity_notes'] }}</p>@endif
+            @endif
+
             @if ($postExecutionSummary['departments'] !== [])
                 <h3 class="h6 fw-bold">{{ __('evaluation.post.departments_title') }}</h3>
                 @foreach ($postExecutionSummary['departments'] as $department)

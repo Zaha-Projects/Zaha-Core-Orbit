@@ -72,6 +72,34 @@
     </div>
 </section>
 
+<section class="card border-0 shadow-sm mt-4" data-post-execution="conformity">
+    <div class="card-header bg-transparent">
+        <h2 class="h5 fw-bold mb-1"><i class="fas fa-clipboard-check me-1" aria-hidden="true"></i> {{ __('evaluation.post.conformity_title') }}</h2>
+        <p class="small text-muted mb-0">{{ __('evaluation.post.conformity_help') }}</p>
+    </div>
+    <div class="card-body row g-3">
+        @php $planned = $postExecution->planned($monthlyActivity); @endphp
+        @foreach ($postExecution->conformityItems() as $key => $item)
+            @php $selected = old("conformity.$key"); @endphp
+            <div class="col-md-6">
+                <label class="form-label" for="conformity-{{ $key }}">{{ PostEval::label($item) }} <span class="text-danger">*</span></label>
+                <div class="small text-muted mb-1">{{ __('evaluation.post.planned') }}: {{ $planned[$key] ?? '—' }}</div>
+                <select id="conformity-{{ $key }}" class="form-select @error("conformity.$key") is-invalid @enderror" name="conformity[{{ $key }}]" required>
+                    <option value="">{{ __('evaluation.post.choose') }}</option>
+                    @foreach ((array) $item['options'] as $optionKey => $option)
+                        <option value="{{ $optionKey }}" {{ ($selected === $optionKey) ? 'selected' : '' }}>{{ PostEval::label($option) }} ({{ $option['score'] }}%)</option>
+                    @endforeach
+                </select>
+                @error("conformity.$key")<div class="invalid-feedback">{{ $message }}</div>@enderror
+            </div>
+        @endforeach
+        <div class="col-12">
+            <label class="form-label" for="conformity-notes">{{ __('evaluation.post.notes') }}</label>
+            <input id="conformity-notes" type="text" maxlength="1000" class="form-control" name="conformity[notes]" value="{{ old('conformity.notes') }}">
+        </div>
+    </div>
+</section>
+
 <section class="card border-0 shadow-sm mt-4" data-post-execution="departments">
     <div class="card-header bg-transparent">
         <h2 class="h5 fw-bold mb-1"><i class="fas fa-sitemap me-1" aria-hidden="true"></i> {{ __('evaluation.post.departments_title') }}</h2>

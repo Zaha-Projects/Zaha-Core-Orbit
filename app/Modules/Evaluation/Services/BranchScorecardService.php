@@ -214,10 +214,10 @@ class BranchScorecardService
 
         foreach ($activities as $activity) {
             $values = [
-                'location' => null, // actual location is not recorded yet
+                'location' => $this->number($activity->activityEvaluation?->location_conformity_score),
                 'time' => $activity->actual_date && $activity->proposed_date
                     ? (Carbon::parse($activity->actual_date)->isSameDay(Carbon::parse($activity->proposed_date)) ? 100.0 : 0.0) : null,
-                'target_group' => null, // actual target group is not recorded yet
+                'target_group' => $this->number($activity->activityEvaluation?->target_group_conformity_score),
                 'attendance' => $this->ratio($activity->actual_attendance, $activity->expected_attendance_from ?? $activity->expected_attendance),
                 'needs' => $activity->activityEvaluation?->departments_percent !== null ? (float) $activity->activityEvaluation->departments_percent : null,
                 'team' => $this->teamRatio((array) data_get($activity->post_execution_payload, 'teams', [])),
@@ -231,7 +231,7 @@ class BranchScorecardService
 
         $parts = collect($perItem)->map(fn ($values) => ['score' => $this->avg($values), 'count' => count($values)])->all();
 
-        return ['score' => $this->avg($scores), 'note' => 'المكان والفئة الفعلية غير مسجلين بعد التنفيذ؛ مستبعدان مؤقتًا', 'parts' => $this->labelParts($parts, $items)];
+        return ['score' => $this->avg($scores), 'note' => 'البنود غير المسجلة في التقييم تُستبعد ويُعاد توزيع أوزانها', 'parts' => $this->labelParts($parts, $items)];
     }
 
     private function communityInclusion(Collection $activities, int $activeGroups): array
@@ -356,6 +356,11 @@ class BranchScorecardService
         if ($actual === null || ! $planned) return null;
 
         return round(min(100, (float) $actual / (float) $planned * 100), 2);
+    }
+
+    private function number($value): ?float
+    {
+        return $value === null ? null : (float) $value;
     }
 
     private function avg(array $values): ?float

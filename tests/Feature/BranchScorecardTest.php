@@ -129,7 +129,7 @@ class BranchScorecardTest extends TestCase
             'location_type' => 'outside_center', 'expected_attendance_from' => 40, 'actual_attendance' => 20, 'actual_date' => '2026-11-12',
         ]);
         $b->targetGroups()->attach([$groups[0]->id]);
-        $this->evaluate($b, ['normalized_score' => 7, 'satisfaction_percent' => 60]);
+        $this->evaluate($b, ['normalized_score' => 7, 'satisfaction_percent' => 60, 'location_conformity' => 'as_planned', 'location_conformity_score' => 100, 'target_group_conformity' => 'different', 'target_group_conformity_score' => 0]);
 
         $rows = $this->compute();
         $alpha = $rows['Alpha']['indicators'];
@@ -146,8 +146,11 @@ class BranchScorecardTest extends TestCase
 
         // time 10, attendance 10, needs 40, team 20 — all 100 for Alpha.
         $this->assertEquals(100.0, $alpha['plan_conformity']['score']);
-        // Beta: time 0 (2 days late), attendance 50 → (0×10 + 50×10) / 20.
-        $this->assertEquals(25.0, $beta['plan_conformity']['score']);
+        // Beta: time 0 (2 days late), location 100, target group 0, attendance 50 → (0 + 1000 + 0 + 500) / 40.
+        $this->assertEquals(37.5, $beta['plan_conformity']['score']);
+        $this->assertEquals(100.0, $beta['plan_conformity']['parts']['location']['score']);
+        $this->assertEquals(0.0, $beta['plan_conformity']['parts']['target_group']['score']);
+        $this->assertNull($alpha['plan_conformity']['parts']['location']['score']);
 
         $this->assertEquals(50.0, $alpha['community_inclusion']['score']);
         $this->assertEquals(25.0, $beta['community_inclusion']['score']);

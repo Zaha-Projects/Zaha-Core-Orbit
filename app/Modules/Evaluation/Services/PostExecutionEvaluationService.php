@@ -36,6 +36,11 @@ class PostExecutionEvaluationService
         return (array) config('evaluation.departments', []);
     }
 
+    public function conformityItems(): array
+    {
+        return (array) config('evaluation.conformity', []);
+    }
+
     public static function label(array $definition): string
     {
         return (string) ($definition[app()->getLocale() === 'ar' ? 'ar' : 'en'] ?? $definition['ar'] ?? '');
@@ -49,7 +54,13 @@ class PostExecutionEvaluationService
             'attendance.total' => ['required', 'integer', 'min:0', 'max:1000000'],
             'attendance.suitable' => ['required', 'integer', 'min:0', 'max:1000000', 'lte:attendance.total'],
             'departments' => ['required', 'array'],
+            'conformity' => ['required', 'array'],
+            'conformity.notes' => ['nullable', 'string', 'max:1000'],
         ];
+
+        foreach ($this->conformityItems() as $key => $item) {
+            $rules["conformity.$key"] = ['required', Rule::in(array_keys((array) $item['options']))];
+        }
 
         foreach ($this->stakeholders() as $key => $definition) {
             $notApplicable = (bool) ($definition['allows_not_applicable'] ?? false);
@@ -80,6 +91,9 @@ class PostExecutionEvaluationService
             'attendance.total' => 'عدد الحضور الكلي',
             'attendance.suitable' => 'عدد الحضور الملائم للفئة المستهدفة',
         ];
+        foreach ($this->conformityItems() as $key => $item) {
+            $attributes["conformity.$key"] = $item['ar'];
+        }
         foreach ($this->stakeholders() as $key => $definition) {
             $attributes["satisfaction.$key.percent"] = 'نسبة '.$definition['ar'];
             $attributes["satisfaction.$key.respondents_count"] = 'عدد المستجيبين ('.$definition['ar'].')';
@@ -138,10 +152,21 @@ class PostExecutionEvaluationService
             }
         }
 
+        $conformity = [];
+        foreach ($this->conformityItems() as $key => $item) {
+            $option = (string) Arr::get($input, "conformity.$key", '');
+            if (! array_key_exists($option, (array) $item['options'])) {
+                throw ValidationException::withMessages(["conformity.$key" => 'اختر قيمة للبند «'.$item['ar'].'».']);
+            }
+            $conformity["{$key}_conformity"] = $option;
+            $conformity["{$key}_conformity_score"] = (float) $item['options'][$option]['score'];
+        }
+        $conformity['conformity_notes'] = filled(Arr::get($input, 'conformity.notes')) ? trim((string) Arr::get($input, 'conformity.notes')) : null;
+
         return [
             'satisfaction' => $satisfaction,
             'departments' => $departments,
-            'totals' => [
+            'totals' => $conformity + [
                 'satisfaction_percent' => $this->average(array_column(array_filter($satisfaction, fn ($row) => $row['is_applicable']), 'percent')),
                 'total_attendance_count' => $total,
                 'suitable_attendance_count' => $suitable,
@@ -207,6 +232,24 @@ class PostExecutionEvaluationService
     }
 
     /**
+     * What the plan said, shown next to the conformity questions.
+     */
+    public function planned(MonthlyActivity $activity): array
+    {
+        $outside = $activity->location_type === 'outside_center';
+        $place = $outside ? $activity->outside_place_name : $activity->internal_location;
+        $location = ($outside ? 'خارج المركز' : 'داخل المركز').(filled($place) ? ' — '.$place : '');
+
+        $groups = $activity->targetGroups()->get()
+            ->map(fn ($group) => filled($group->pivot->custom_text ?? null) ? $group->name.' ('.$group->pivot->custom_text.')' : $group->name)
+            ->filter()->values()->all();
+        if ($groups === [] && $activity->targetGroup) $groups[] = $activity->targetGroup->name;
+        if ($groups === [] && filled($activity->target_group)) $groups[] = (string) $activity->target_group;
+
+        return ['location' => $location, 'target_group' => $groups === [] ? '—' : implode('، ', $groups)];
+    }
+
+    /**
      * Read model for the evaluation page.
      */
     public function summary(ActivityEvaluation $evaluation): array
@@ -249,8 +292,21 @@ class PostExecutionEvaluationService
             ];
         }
 
+        $conformity = [];
+        foreach ($this->conformityItems() as $key => $item) {
+            $option = $evaluation->{"{$key}_conformity"};
+            if ($option === null) continue;
+            $conformity[] = [
+                'label' => self::label($item),
+                'option' => self::label($item['options'][$option] ?? ['ar' => $option, 'en' => $option]),
+                'score' => $evaluation->{"{$key}_conformity_score"},
+            ];
+        }
+
         return [
-            'has_data' => $satisfaction !== [] || $departments !== [] || $evaluation->total_attendance_count !== null,
+            'has_data' => $satisfaction !== [] || $departments !== [] || $conformity !== [] || $evaluation->total_attendance_count !== null,
+            'conformity' => $conformity,
+            'conformity_notes' => $evaluation->conformity_notes,
             'satisfaction' => $satisfaction,
             'departments' => $departments,
         ];

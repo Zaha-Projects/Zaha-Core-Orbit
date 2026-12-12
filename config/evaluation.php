@@ -33,6 +33,30 @@ return [
     // Internal partners (departments) evaluation — sheet 2 of the change request.
     // "need" is the related monthly execution need code (MonthlyActivity::enabledExecutionNeeds): when
     // the need was not requested the item defaults to "not applicable" in the form.
+    /*
+    | Plan conformity recorded by the followup officer after execution: was the
+    | activity held at the planned location and for the planned target group?
+    | Provisional options and scores (P5), feed the scorecard plan conformity.
+    */
+    'conformity' => [
+        'location' => [
+            'ar' => 'مطابقة المكان للخطة', 'en' => 'Location matches the plan',
+            'options' => [
+                'as_planned' => ['ar' => 'نُفذت في المكان المخطط', 'en' => 'Held at the planned location', 'score' => 100],
+                'changed_approved' => ['ar' => 'تغيّر المكان بموافقة مسبقة', 'en' => 'Location changed with prior approval', 'score' => 50],
+                'changed' => ['ar' => 'تغيّر المكان دون موافقة', 'en' => 'Location changed without approval', 'score' => 0],
+            ],
+        ],
+        'target_group' => [
+            'ar' => 'مطابقة الفئة المستهدفة للخطة', 'en' => 'Target group matches the plan',
+            'options' => [
+                'as_planned' => ['ar' => 'مطابقة', 'en' => 'Matches', 'score' => 100],
+                'partial' => ['ar' => 'مطابقة جزئيًا', 'en' => 'Partially matches', 'score' => 50],
+                'different' => ['ar' => 'غير مطابقة', 'en' => 'Does not match', 'score' => 0],
+            ],
+        ],
+    ],
+
     'departments' => [
         'communication' => [
             'ar' => 'الاتصال', 'en' => 'Communication',

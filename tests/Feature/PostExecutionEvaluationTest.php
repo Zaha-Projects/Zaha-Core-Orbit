@@ -88,6 +88,7 @@ class PostExecutionEvaluationTest extends TestCase
                 'employees' => ['percent' => 70],
             ],
             'attendance' => ['total' => 80, 'suitable' => 60],
+            'conformity' => ['location' => 'as_planned', 'target_group' => 'partial', 'notes' => 'حضور أطفال مع الأمهات'],
             'departments' => $this->departments([
                 'media_coverage' => ['option' => 'yes'],
                 'volunteers_count' => ['option' => 'no'],
@@ -124,6 +125,25 @@ class PostExecutionEvaluationTest extends TestCase
         );
         $this->assertDatabaseHas('evaluation_department_scores', [
             'activity_evaluation_id' => $evaluation->id, 'item_code' => 'volunteers_source', 'option_code' => 'liaison_officer', 'score' => 50,
+        ]);
+    }
+
+    public function test_plan_conformity_is_required_and_stored_with_scores(): void
+    {
+        $this->actingAs($this->officer)
+            ->post(route('evaluations.store', $this->activity), array_replace($this->payload(), ['conformity' => ['location' => 'somewhere']]))
+            ->assertSessionHasErrors(['conformity.location', 'conformity.target_group']);
+        $this->assertSame(0, ActivityEvaluation::query()->where('monthly_activity_id', $this->activity->id)->count());
+
+        $this->actingAs($this->officer)
+            ->post(route('evaluations.store', $this->activity), $this->payload())
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('activity_evaluations', [
+            'monthly_activity_id' => $this->activity->id,
+            'location_conformity' => 'as_planned', 'location_conformity_score' => 100,
+            'target_group_conformity' => 'partial', 'target_group_conformity_score' => 50,
+            'conformity_notes' => 'حضور أطفال مع الأمهات',
         ]);
     }
 
