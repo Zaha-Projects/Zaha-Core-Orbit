@@ -1,9 +1,14 @@
 // Use cases for the evaluation & follow-up user guide: one entry per UC, in guide order.
 // Each: { hidden?: true, dir?: 'UC-xx', firstStep?: n, run: async (h) => {} }
-// h = { as, shot, submit, navigating, confirmDialog, withConfirm, settle, log, BASE } (see capture.mjs).
+// h = { as, shot, submit, navigating, confirmDialog, withConfirm, settle, log, BASE } (see docs/guide-tools/capture.mjs).
 //
 // Ids of the demo records (EvaluationDemoSeeder creates them in this order after the base seeders, which add one
 // showcase activity with id 1).
+export const PASSWORD = 'Demo@2026';
+export const USERS = {
+  followup: 'followup@evaluation-demo.test', evaluator: 'evaluator@evaluation-demo.test', viewer: 'viewer@evaluation-demo.test',
+  relations: 'relations@evaluation-demo.test', manager: 'manager@evaluation-demo.test', admin: 'admin@evaluation-demo.test',
+};
 export const A = { paint: 2, poetry: 3, books: 4, health: 5, quran: 6, clean: 7, chess: 8 };
 export const PRE = { books: 1 };
 export const EV = { clean: 1, chess: 2 };
