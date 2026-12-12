@@ -73,6 +73,8 @@
             @endforeach
         </div>
 
+        @include('pages.evaluation._post_execution_fields')
+
         <section class="evaluation-notes-card mt-4"><div class="evaluation-notes-card__icon"><i class="fas fa-message" aria-hidden="true"></i></div><div class="flex-grow-1"><label class="form-label fw-bold" for="evaluation-notes">{{ __('evaluation.form.general_notes') }}</label><p class="small text-muted mb-2">{{ __('evaluation.form.general_notes_help') }}</p><textarea id="evaluation-notes" class="form-control" rows="4" name="notes" placeholder="{{ __('evaluation.form.general_notes_placeholder') }}">{{ old('notes') }}</textarea></div></section>
 
         <div class="evaluation-actions mt-4">

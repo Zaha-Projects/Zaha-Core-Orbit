@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ActivityEvaluation;
 use App\Models\AuditLog;
 use App\Models\EvaluationForm;
+use App\Modules\Evaluation\Services\PostExecutionEvaluationService;
 use App\Modules\Events\Models\MonthlyActivity;
 use App\Modules\Events\Models\PostExecutionVerification;
 use App\Models\User;
@@ -49,9 +50,12 @@ class ActivityEvaluationService
         });
     }
 
-    public function submit(MonthlyActivity $activity, EvaluationForm $form, User $user, array $answers, ?string $notes = null): ActivityEvaluation
+    /**
+     * @param array|null $postExecution normalized output of PostExecutionEvaluationService::normalize()
+     */
+    public function submit(MonthlyActivity $activity, EvaluationForm $form, User $user, array $answers, ?string $notes = null, ?array $postExecution = null): ActivityEvaluation
     {
-        return DB::transaction(function () use ($activity, $form, $user, $answers, $notes) {
+        return DB::transaction(function () use ($activity, $form, $user, $answers, $notes, $postExecution) {
             abort_if(in_array($activity->status, ['cancelled', 'rejected'], true), 422, __('evaluation.validation.ineligible'));
             $this->synchronizeVerificationFields($activity);
             if ($activity->postExecutionVerifications()->where('status', PostExecutionVerificationStatus::PENDING)->exists() || ! $activity->postExecutionVerifications()->exists()) {
@@ -86,6 +90,9 @@ class ActivityEvaluationService
                 $score = (float) $answers[$question->id]['score'];
                 $normalized = (($score - (float) $question->minimum_score) / max(0.01, (float) $question->maximum_score - (float) $question->minimum_score)) * 9 + 1;
                 $evaluation->answers()->create(['evaluation_question_id' => $question->id, 'question_ar' => $question->question_ar ?: $question->question, 'question_en' => $question->question_en ?: $question->question, 'minimum_score' => $question->minimum_score, 'maximum_score' => $question->maximum_score, 'weight' => $question->weight, 'score' => $score, 'weighted_score' => $normalized * (float) $question->weight, 'question_sort_order' => $question->sort_order, 'note' => $answers[$question->id]['note'] ?? null]);
+            }
+            if ($postExecution !== null) {
+                app(PostExecutionEvaluationService::class)->persist($evaluation, $activity, $postExecution, $user);
             }
             $activity->update(['status' => 'evaluated', 'lifecycle_status' => 'Evaluated', 'evaluation_score' => $evaluation->normalized_score]);
             AuditLog::create(['user_id' => $user->id, 'action' => 'activity_evaluated', 'module' => 'evaluation', 'entity_type' => MonthlyActivity::class, 'entity_id' => $activity->id, 'old_values' => ['status' => $activity->getOriginal('status')], 'new_values' => ['status' => 'evaluated', 'score' => $evaluation->normalized_score]]);

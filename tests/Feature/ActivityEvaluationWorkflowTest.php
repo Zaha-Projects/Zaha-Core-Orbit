@@ -187,6 +187,16 @@ class ActivityEvaluationWorkflowTest extends TestCase
             'evaluation_form_id' => (string) $form->id,
             'answers' => [$question->id => ['score' => 8]],
             'notes' => 'تقييم مكتمل',
+            'satisfaction' => [
+                'service_recipients' => ['percent' => 90],
+                'partners' => ['not_applicable' => '1'],
+                'employees' => ['percent' => 80],
+            ],
+            'attendance' => ['total' => 25, 'suitable' => 20],
+            'departments' => collect(config('evaluation.departments'))
+                ->flatMap(fn ($department) => array_keys($department['items']))
+                ->mapWithKeys(fn ($code) => [$code => ['option' => 'not_applicable']])
+                ->all(),
         ])->assertRedirect();
 
         $this->assertDatabaseHas('activity_evaluations', [
