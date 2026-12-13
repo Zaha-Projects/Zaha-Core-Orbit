@@ -199,23 +199,13 @@ class AdminReportsService
         ];
     }
 
+    /**
+     * "Executed" for monthly activities = the KPI module's executed stage (release plan §3.1/§4): one definition shared
+     * with the evaluation dashboard, the branch scorecard and EventMetrics, instead of a local list of statuses.
+     */
     protected function monthlyActivityExecutedSql(): string
     {
-        return "monthly_activities.actual_date IS NOT NULL
-            OR monthly_activities.actual_attendance IS NOT NULL
-            OR monthly_activities.post_execution_payload IS NOT NULL
-            OR monthly_activities.status IN ('executed','completed','closed','post_execution_submitted')
-            OR monthly_activities.lifecycle_status IN ('Executed','Evaluated','Closed')
-            OR (
-                monthly_activities.execution_status = 'executed'
-                AND (
-                    monthly_activities.actual_date IS NOT NULL
-                    OR monthly_activities.actual_attendance IS NOT NULL
-                    OR monthly_activities.post_execution_payload IS NOT NULL
-                    OR monthly_activities.status IN ('executed','completed','closed','post_execution_submitted')
-                    OR monthly_activities.lifecycle_status IN ('Executed','Evaluated','Closed')
-                )
-            )";
+        return (string) app(\App\Services\Kpi\KpiRegistry::class)->moduleDefinition('monthly')->stageSql('executed', 'monthly_activities');
     }
 
     protected function operations(): array

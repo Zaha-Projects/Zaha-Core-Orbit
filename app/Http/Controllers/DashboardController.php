@@ -268,8 +268,10 @@ class DashboardController extends Controller
         ];
 
         $ramadanDashboard = $this->configuredRamadanDashboard($user);
+        // Release plan §4: the super-admin overview (real figures from EventMetrics / MovementKpiService).
+        $adminOverview = $user->hasRole('super_admin') ? app(\App\Services\Dashboard\AdminOverviewService::class)->build($user) : null;
 
-        return view('dashboard', compact('cards', 'calendarEvents', 'dashboardCalendarStats', 'ramadanDashboard'));
+        return view('dashboard', compact('cards', 'calendarEvents', 'dashboardCalendarStats', 'ramadanDashboard', 'adminOverview'));
     }
 
     private function configuredRamadanDashboard($user): ?array

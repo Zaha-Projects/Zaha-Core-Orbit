@@ -17,6 +17,9 @@
             <h1 class="h4 mb-0">{{ __('app.common.dashboard') }}</h1>
         </div>
     </section>
+    @if(!empty($adminOverview))
+        @include('pages.admin.partials.overview', ['overview' => $adminOverview])
+    @endif
 
     @if($ramadanDashboard)
         <section class="dashboard-ramadan mb-4" aria-labelledby="dashboard-ramadan-title">

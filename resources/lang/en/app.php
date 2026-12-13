@@ -1,6 +1,23 @@
 <?php
 
 return [
+    'admin_overview' => [
+        'pending_title' => 'Waiting for action',
+        'pending' => [
+            'bazaars_submitted' => 'Bazaars awaiting approval',
+            'bazaars_followup' => 'Bazaars awaiting follow-up',
+            'iftars_submitted' => 'Iftars awaiting approval',
+            'iftar_monitoring_review' => 'Iftar monitoring reports awaiting review',
+            'movement_requests' => 'Movement requests awaiting review',
+        ],
+        'modules_title' => 'Execution and evaluation by module',
+        'evaluation_dashboard' => 'Evaluation dashboard',
+        'columns' => ['module' => 'Module', 'executed' => 'Executed', 'awaiting' => 'Awaiting evaluation', 'evaluated_30d' => 'Evaluated (last 30 days)', 'closed' => 'Closed'],
+        'movement_title' => 'Movement: last 30 days',
+        'movement_note' => 'Organisation-wide. "—" means no data.',
+        'details' => 'Details',
+        'alerts' => ['no_form' => 'No active evaluation form for ":type", so it cannot be evaluated. Activate one in Evaluation forms.'],
+    ],
     'common' => [
         'app_name' => 'Zaha - Core Orbit',
         'dashboard' => 'Dashboard',

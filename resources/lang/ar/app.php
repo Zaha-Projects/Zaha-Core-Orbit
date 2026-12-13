@@ -1,6 +1,23 @@
 <?php
 
 return [
+    'admin_overview' => [
+        'pending_title' => 'بانتظار إجراء',
+        'pending' => [
+            'bazaars_submitted' => 'بازارات بانتظار الاعتماد',
+            'bazaars_followup' => 'بازارات بانتظار المتابعة',
+            'iftars_submitted' => 'إفطارات بانتظار الاعتماد',
+            'iftar_monitoring_review' => 'تقارير متابعة إفطار بانتظار المراجعة',
+            'movement_requests' => 'طلبات حركة بانتظار المراجعة',
+        ],
+        'modules_title' => 'التنفيذ والتقييم حسب الموديول',
+        'evaluation_dashboard' => 'لوحة التقييم',
+        'columns' => ['module' => 'الموديول', 'executed' => 'منفذة', 'awaiting' => 'بانتظار التقييم', 'evaluated_30d' => 'قُيّمت آخر 30 يومًا', 'closed' => 'مغلقة'],
+        'movement_title' => 'الحركة: آخر 30 يومًا',
+        'movement_note' => 'على مستوى المؤسسة. "—" تعني لا بيانات.',
+        'details' => 'التفاصيل',
+        'alerts' => ['no_form' => 'لا يوجد نموذج تقييم نشط لنوع «:type»، فلا يمكن تقييمه. فعّل نموذجًا من «نماذج التقييم».'],
+    ],
     'common' => [
         'app_name' => 'Zaha - Core Orbit',
         'dashboard' => 'لوحة التحكم',
