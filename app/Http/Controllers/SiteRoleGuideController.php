@@ -78,7 +78,8 @@ class SiteRoleGuideController extends Controller
     {
         $relations = ['routes' => ['role.relations.*', 'events.ramadan.*', 'events.bazaars.*'], 'controllers' => ['Agenda controllers', 'MonthlyActivities controllers', 'Ramadan controllers', 'BazaarController']];
         $followup = ['routes' => ['followup.*', 'evaluations.*', 'events.ramadan.iftars.monitoring.*', 'events.bazaars.*'], 'controllers' => ['FollowupWorkspaceController', 'ActivityEvaluationsController', 'RamadanIftarMonitoringController', 'BazaarController']];
-        $transport = ['routes' => ['role.transport.*'], 'controllers' => ['Transport controllers']];
+        // The legacy role.transport.* routes were removed with the Movement module (plan Phase 10).
+        $transport = ['routes' => ['movement.*'], 'controllers' => ['App\\Modules\\Movement controllers']];
 
         return [
             'super_admin' => ['routes' => ['role.super_admin.*', 'events.ramadan.admin.*', 'evaluation.*'], 'controllers' => ['Access controllers', 'Admin Ramadan controllers', 'ReportsController']],
