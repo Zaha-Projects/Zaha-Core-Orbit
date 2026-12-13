@@ -111,11 +111,11 @@ Route::prefix('dashboard/movement')->name('movement.')->group(function () {
         Route::post('/trips/{trip}/bookings/{booking}/no-show', [DriverWorkspaceController::class, 'noShow'])->whereNumber(['trip', 'booking'])->name('trips.no-show');
     });
 
-    // Reports (screen 15, §17.2; Phase 9C): movement.reports.view; filters, CSV export.
+    // Reports (screen 15, §17.2; Phase 9C, Phase 11 adds 'kpi' and three reports): movement.reports.view; filters, CSV export.
     Route::prefix('reports')->name('reports.')->group(function () {
         Route::get('/', [MovementReportController::class, 'index'])->name('index');
-        Route::get('/{report}', [MovementReportController::class, 'show'])->where('report', implode('|', MovementReportService::REPORTS))->name('show');
-        Route::get('/{report}/export', [MovementReportController::class, 'export'])->where('report', implode('|', MovementReportService::REPORTS))->name('export');
+        Route::get('/{report}', [MovementReportController::class, 'show'])->where('report', implode('|', array_merge([MovementReportController::KPI], MovementReportService::REPORTS)))->name('show');
+        Route::get('/{report}/export', [MovementReportController::class, 'export'])->where('report', implode('|', array_merge([MovementReportController::KPI], MovementReportService::REPORTS)))->name('export');
     });
 
     // Movement settings (Phase 9B; movement.settings.manage, Revision 17): the driver self-service switch.

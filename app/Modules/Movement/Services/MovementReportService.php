@@ -7,6 +7,7 @@ use App\Modules\Movement\Models\Booking;
 use App\Modules\Movement\Models\Driver;
 use App\Modules\Movement\Models\MovementRequest;
 use App\Modules\Movement\Models\Trip;
+use App\Modules\Movement\Models\TripMerge;
 use App\Modules\Movement\Models\Unavailability;
 use App\Modules\Movement\Models\Vehicle;
 use App\Modules\Movement\Support\MovementTime;
@@ -36,6 +37,16 @@ use InvalidArgumentException;
  * D7: users who cannot manage vehicles (movement.vehicles.manage) see vehicles as "type #n", and users who cannot view
  * drivers see "Driver #n". Reports never read a booking's notes (the walk-in contact note).
  *
+ *
+ * Phase 11 (Revision 22 item 3) adds the three deferred §17.2 reports:
+ * - requests: requests by local month of submission and current status, and the average submit → decision hours.
+ *   Requests carry no vehicle or driver, so this report ignores the vehicle type, vehicle and driver filters.
+ * - unavailability: per vehicle or driver and window type, the windows and the hours out of service in the range
+ *   (windows clipped, overlapping windows merged). A vehicle type or vehicle filter leaves drivers out; a driver
+ *   filter leaves vehicles out.
+ * - merges: each merge by merged_at, with its revert; trips saved = 1 for a merge not reverted; vehicle-hours saved
+ *   = the source trip's blocked hours, estimated, for a merge not reverted. Resource filters apply to the target trip.
+ *
  * Each report returns ['columns' => [key => [label, type]], 'rows' => list<array>, 'totals' => ?array]. Types: text,
  * int, hours, decimal, percent (a ratio, null when undefined).
  */
@@ -46,7 +57,10 @@ class MovementReportService
     public const SEATS = 'seats';
     public const DRIVERS = 'drivers';
     public const CANCELLATIONS = 'cancellations';
-    public const REPORTS = [self::TRIPS, self::VEHICLES, self::SEATS, self::DRIVERS, self::CANCELLATIONS];
+    public const REQUESTS = 'requests';
+    public const UNAVAILABILITY = 'unavailability';
+    public const MERGES = 'merges';
+    public const REPORTS = [self::TRIPS, self::VEHICLES, self::SEATS, self::DRIVERS, self::CANCELLATIONS, self::REQUESTS, self::UNAVAILABILITY, self::MERGES];
 
     /** §16 screen 15: a date range of at most one year. */
     public const MAX_DAYS = 366;
@@ -71,6 +85,9 @@ class MovementReportService
             self::SEATS => $this->seatsReport($context),
             self::DRIVERS => $this->driversReport($context),
             self::CANCELLATIONS => $this->cancellationsReport($context),
+            self::REQUESTS => $this->requestsReport($context),
+            self::UNAVAILABILITY => $this->unavailabilityReport($context),
+            self::MERGES => $this->mergesReport($context),
             default => throw new InvalidArgumentException("Unknown movement report [{$report}]."),
         };
     }
@@ -310,7 +327,157 @@ class MovementReportService
         ];
     }
 
+    // ------------------------------------------------------------------ requests by status (Phase 11)
+
+    private function requestsReport(array $c): array
+    {
+        $requests = MovementRequest::query()->whereNotNull('submitted_at')
+            ->where('submitted_at', '>=', $c['from'])->where('submitted_at', '<', $c['until'])
+            ->get(['id', 'status', 'submitted_at', 'decided_at']);
+        $groups = [];
+        foreach ($requests as $request) {
+            $month = MovementTime::toLocal($request->submitted_at)->format('Y-m');
+            $row = &$groups[$month];
+            $row ??= ['month' => $month, 'submitted' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cancelled' => 0, 'decision_hours' => [], 'avg_decision_hours' => null];
+            $row['submitted']++;
+            $row[match ($request->status) {
+                MovementRequest::STATUS_APPROVED => 'approved',
+                MovementRequest::STATUS_REJECTED => 'rejected',
+                MovementRequest::STATUS_CANCELLED => 'cancelled',
+                default => 'pending',
+            }]++;
+            if ($hours = $this->decisionHours($request)) {
+                $row['decision_hours'][] = $hours;
+            }
+            unset($row);
+        }
+        ksort($groups);
+        $all = [];
+        $rows = array_values(array_map(function (array $row) use (&$all) {
+            $all = array_merge($all, $row['decision_hours']);
+            $row['avg_decision_hours'] = $row['decision_hours'] === [] ? null : array_sum($row['decision_hours']) / count($row['decision_hours']);
+            unset($row['decision_hours']);
+
+            return $row;
+        }, $groups));
+
+        return [
+            'columns' => $this->columns(['month' => 'text', 'submitted' => 'int', 'pending' => 'int', 'approved' => 'int', 'rejected' => 'int', 'cancelled' => 'int', 'avg_decision_hours' => 'hours']),
+            'rows' => $rows,
+            'totals' => ['month' => __('movement.reports.total')] + $this->sums($rows, ['submitted', 'pending', 'approved', 'rejected', 'cancelled'])
+                + ['avg_decision_hours' => $all === [] ? null : array_sum($all) / count($all)],
+        ];
+    }
+
+    /**
+     * Hours from submission to decision of a decided request (approved or rejected: decided_at set), else null. The one
+     * definition of "decision time", shared by the requests report and indicator K7.
+     */
+    public function decisionHours(MovementRequest $request): ?float
+    {
+        if (! $request->submitted_at || ! $request->decided_at) {
+            return null;
+        }
+
+        return max(0, $request->decided_at->getTimestamp() - $request->submitted_at->getTimestamp()) / 3600;
+    }
+
+    // ------------------------------------------------------------------ maintenance / unavailability (Phase 11)
+
+    private function unavailabilityReport(array $c): array
+    {
+        $f = $c['filters'];
+        $vehicleFilter = ($f['vehicle_type_id'] ?? null) || ($f['vehicle_id'] ?? null);
+        $windows = Unavailability::query()->with(['vehicle' => fn ($q) => $q->withTrashed()->with('vehicleType'), 'driver' => fn ($q) => $q->withTrashed()])
+            ->where('starts_at', '<', $c['until'])->where('ends_at', '>', $c['from'])
+            ->where(function ($q) use ($f, $vehicleFilter) {
+                if (! ($f['driver_id'] ?? null)) {
+                    $q->orWhereIn('vehicle_id', Vehicle::withTrashed()
+                        ->when($f['vehicle_type_id'] ?? null, fn ($v, $id) => $v->where('vehicle_type_id', $id))
+                        ->when($f['vehicle_id'] ?? null, fn ($v, $id) => $v->whereKey($id))->select('id'));
+                }
+                if (! $vehicleFilter) {
+                    $q->orWhereIn('driver_id', Driver::withTrashed()->when($f['driver_id'] ?? null, fn ($d, $id) => $d->whereKey($id))->select('id'));
+                }
+            })
+            ->orderBy('id')->get();
+        $vehicleLabels = $this->vehicleLabels($windows->pluck('vehicle')->filter()->unique('id')->sortBy('id')->values(), $c['viewer']);
+        $named = $this->showsDrivers($c['viewer']);
+        $driverNumbers = $windows->pluck('driver')->filter()->unique('id')->sortBy('id')->values()->mapWithKeys(fn ($d, $i) => [$d->id => $i + 1]);
+
+        $rows = $windows->groupBy(fn (Unavailability $w) => ($w->vehicle_id ? 'v'.$w->vehicle_id : 'd'.$w->driver_id).'|'.$w->type)
+            ->map(function (Collection $group) use ($c, $vehicleLabels, $named, $driverNumbers) {
+                $first = $group->first();
+                $resource = $first->vehicle_id
+                    ? ($vehicleLabels[$first->vehicle_id] ?? '#'.$first->vehicle_id)
+                    : ($named ? (string) $first->driver?->name : __('movement.reports.driver_n', ['n' => $driverNumbers[$first->driver_id] ?? 0]));
+
+                return [
+                    'resource' => $resource,
+                    'resource_kind' => __('movement.reports.resource_kinds.'.($first->vehicle_id ? 'vehicle' : 'driver')),
+                    'window_type' => __('movement.unavailability.types.'.$first->type),
+                    'windows' => $group->count(),
+                    'hours_out' => $this->unionSeconds($group->map(fn ($w) => [$w->starts_at, $w->ends_at]), $c['from'], $c['until']) / 3600,
+                ];
+            })
+            ->sort(fn ($a, $b) => [$b['resource_kind'], $a['resource'], $a['window_type']] <=> [$a['resource_kind'], $b['resource'], $b['window_type']])->values()->all();
+
+        return [
+            'columns' => $this->columns(['resource' => 'text', 'resource_kind' => 'text', 'window_type' => 'text', 'windows' => 'int', 'hours_out' => 'hours']),
+            'rows' => $rows,
+            'totals' => ['resource' => __('movement.reports.total'), 'resource_kind' => null, 'window_type' => null] + $this->sums($rows, ['windows', 'hours_out']),
+        ];
+    }
+
+    // ------------------------------------------------------------------ merged trips (Phase 11)
+
+    private function mergesReport(array $c): array
+    {
+        $merges = TripMerge::query()
+            ->where('merged_at', '>=', $c['from'])->where('merged_at', '<', $c['until'])
+            ->whereHas('target', fn ($q) => $this->applyResourceFilters($q, $c['filters']))
+            ->with(['target:id,reference_no', 'source:id,reference_no,blocked_from,blocked_until'])
+            ->orderBy('merged_at')->orderBy('id')->get();
+
+        $rows = $merges->map(function (TripMerge $merge) {
+            $active = $merge->reverted_at === null;
+
+            return [
+                'date' => $this->localDate($merge->merged_at),
+                'target_trip' => (string) $merge->target?->reference_no,
+                'source_trip' => (string) $merge->source?->reference_no,
+                'reason' => $this->reason($merge->reason),
+                'merge_status' => __('movement.reports.merge_statuses.'.($active ? 'active' : 'reverted')),
+                'reverted_on' => $active ? null : $this->localDate($merge->reverted_at),
+                'trips_saved' => $active ? 1 : 0,
+                'vehicle_hours_saved' => $active ? $this->overlap($merge->source?->blocked_from, $merge->source?->blocked_until) / 3600 : 0,
+            ];
+        })->values()->all();
+
+        return [
+            'columns' => $this->columns(['date' => 'text', 'target_trip' => 'text', 'source_trip' => 'text', 'reason' => 'text', 'merge_status' => 'text', 'reverted_on' => 'text', 'trips_saved' => 'int', 'vehicle_hours_saved' => 'hours']),
+            'rows' => $rows,
+            'totals' => ['date' => __('movement.reports.total'), 'target_trip' => (string) count($rows), 'source_trip' => null, 'reason' => null, 'merge_status' => null, 'reverted_on' => null]
+                + $this->sums($rows, ['trips_saved', 'vehicle_hours_saved']),
+        ];
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** Trips in the given statuses with the vehicle type, vehicle and driver filters applied (shared with MovementKpiService). */
+    public function filteredTrips(array $filters, array $statuses): Builder
+    {
+        return $this->applyResourceFilters(Trip::query()->whereIn('status', $statuses), $filters);
+    }
+
+    /** UTC bounds [from, until) of the filters' local date range. */
+    public function bounds(array $filters): array
+    {
+        [$from] = MovementTime::localDayBoundsUtc($filters['from']);
+        [, $until] = MovementTime::localDayBoundsUtc($filters['to']);
+
+        return [$from, $until];
+    }
 
     private function tripQuery(array $c, array $statuses): Builder
     {

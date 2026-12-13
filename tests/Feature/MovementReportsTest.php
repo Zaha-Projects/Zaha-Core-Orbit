@@ -368,4 +368,93 @@ class MovementReportsTest extends TestCase
             MovementReportService::format(1.5, 'decimal'), MovementReportService::format('x', 'text'),
         ]);
     }
+
+    // ------------------------------------------------------------------ Phase 11 (Revision 22)
+
+    /** Two requests submitted 15 Jan: approved after 4 h, rejected after 2 h. */
+    private function decidedRequests(): void
+    {
+        foreach ([[MovementRequest::STATUS_APPROVED, 4], [MovementRequest::STATUS_REJECTED, 2]] as [$status, $hours]) {
+            $leg = $this->approvedLeg(1, '2030-01-25 12:00');
+            MovementRequest::query()->whereKey($leg->movement_request_id)->update([
+                'status' => $status, 'submitted_at' => $this->local('2030-01-15 10:00'), 'decided_at' => $this->local('2030-01-15 10:00')->addHours($hours),
+            ]);
+        }
+    }
+
+    private function kpi(array $filters = []): array
+    {
+        return collect(app(\App\Modules\Movement\Services\MovementKpiService::class)
+            ->summary($filters + self::RANGE + ['vehicle_type_id' => null, 'vehicle_id' => null, 'driver_id' => null], $this->manager))
+            ->pluck('value', 'key')->all();
+    }
+
+    public function test_requests_unavailability_and_merges_reports_reconcile_with_raw_rows(): void
+    {
+        $this->decidedRequests();
+        $requests = $this->report(MovementReportService::REQUESTS);
+        $this->assertSame([['month' => '2030-01', 'submitted' => 2, 'pending' => 0, 'approved' => 1, 'rejected' => 1, 'cancelled' => 0, 'avg_decision_hours' => 3.0]], $requests['rows']);
+        $this->assertSame(3.0, $requests['totals']['avg_decision_hours']);
+        $this->assertSame($requests['rows'], $this->report(MovementReportService::REQUESTS, ['vehicle_id' => $this->v1->id])['rows'], 'requests ignore resource filters');
+
+        $unavailability = $this->report(MovementReportService::UNAVAILABILITY);
+        $this->assertCount(2, $unavailability['rows'], 'one row per vehicle and window type');
+        $this->assertSame(2, $unavailability['totals']['windows']);
+        $this->assertEqualsWithDelta(24.0, $unavailability['totals']['hours_out'], 1e-9);
+        $this->assertSame([], $this->report(MovementReportService::UNAVAILABILITY, ['vehicle_id' => $this->v2->id])['rows']);
+        $this->assertSame([], $this->report(MovementReportService::UNAVAILABILITY, ['driver_id' => $this->d1->id])['rows'], 'a driver filter leaves vehicles out');
+
+        $merges = $this->report(MovementReportService::MERGES);
+        $this->assertSame([], $merges['rows']);
+        $this->assertSame(0, $merges['totals']['trips_saved']);
+    }
+
+    public function test_indicators_reconcile_with_raw_rows_and_reports(): void
+    {
+        $this->decidedRequests();
+        $k = $this->kpi();
+        $tolerance = (int) config('movement.kpi.on_time_tolerance_minutes') * 60;
+
+        $this->assertSame(1.0, $k['k1'], 'T1 left 4 min late and T2 5 min late: both within the tolerance');
+        $t1 = $this->t1->fresh();
+        $this->assertSame($t1->actual_arrival_at->getTimestamp() <= $t1->planned_arrival_at->getTimestamp() + $tolerance ? 1.0 : 0.0, $k['k2']);
+
+        $seats = $this->report(MovementReportService::SEATS)['totals'];
+        $this->assertEqualsWithDelta($seats['no_show_passengers'] / $seats['passengers'], $k['k3'], 1e-9);
+        $this->assertSame($seats['utilisation'], $k['k4']);
+        $this->assertSame($seats['utilisation_without_no_shows'], $k['k4b']);
+        $this->assertSame($this->report(MovementReportService::VEHICLES)['totals']['utilisation'], $k['k5']);
+        $drivers = collect($this->report(MovementReportService::DRIVERS)['rows']);
+        $this->assertEqualsWithDelta($drivers->sum('driving_hours') / $drivers->count(), $k['k6'], 1e-9);
+        $this->assertEqualsWithDelta($drivers->sum('trips') / $drivers->sum('days'), $k['k6b'], 1e-9);
+
+        $this->assertEqualsWithDelta(3.0, $k['k7'], 1e-9);
+        $this->assertEqualsWithDelta(3.0, $k['k7b'], 1e-9);
+        $this->assertSame([0.5, 0.5, 0.0], [$k['k8a'], $k['k8r'], $k['k8c']]);
+        $this->assertNull($k['k8f'], 'no approved request has its last leg in the range');
+
+        $this->assertSame(0.25, $k['k9t'], 'T4 of the four planned trips');
+        $bookings = Booking::query()->whereIn('movement_trip_id', [$this->t1->id, $this->t2->id, $this->t3->id, $this->t4->id])->get();
+        $this->assertEqualsWithDelta($bookings->where('status', Booking::STATUS_CANCELLED)->count() / $bookings->count(), $k['k9b'], 1e-9);
+        $this->assertSame([0, 0, null], [$k['k10'], $k['k10r'], $k['k10h']]);
+
+        // A resource filter leaves the request indicators undefined.
+        $filtered = $this->kpi(['vehicle_id' => $this->v1->id]);
+        $this->assertNull($filtered['k7']);
+        $this->assertNull($filtered['k8a']);
+    }
+
+    public function test_indicators_are_null_on_an_empty_range_and_the_page_needs_the_permission(): void
+    {
+        $empty = $this->kpi(['from' => '2031-01-01', 'to' => '2031-01-07']);
+        foreach (['k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8a', 'k9t', 'k9b', 'k10h'] as $key) {
+            $this->assertNull($empty[$key], $key);
+        }
+        $this->assertSame(0, $empty['k10']);
+
+        $this->actingAs($this->manager)->get(route('movement.reports.show', ['report' => 'kpi'] + self::RANGE))
+            ->assertOk()->assertSee(__('movement.reports.kpi.k1.name'))->assertSee('100.0%');
+        $this->actingAs($this->manager)->get(route('movement.reports.export', ['report' => 'kpi'] + self::RANGE))->assertOk();
+        $this->actingAs($this->roleUser('relations_officer'))->get(route('movement.reports.show', 'kpi'))->assertForbidden();
+    }
 }
