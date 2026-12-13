@@ -45,6 +45,12 @@ return [
         'distance_km' => 2,
     ],
 
+    'kpi' => [
+        // Derived indicators K1/K2 (Phase 11, Revision 22): a departure or arrival up to this many minutes after the
+        // planned time still counts as on time.
+        'on_time_tolerance_minutes' => 10,
+    ],
+
     'legacy' => [
         // Explicit "disaster-recovery backup verified" switch for legacy-table drop
         // migrations: they refuse to drop a table that still contains rows unless true.

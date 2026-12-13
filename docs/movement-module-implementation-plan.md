@@ -382,6 +382,35 @@
 > 1. **The branch guard is narrowed to Movement files only.** `.claude/hooks/movement-branch-guard.sh` no longer guards migrations by date (the `2026_09_10_000100` cutoff is removed: other modules' migrations after that date are not Movement work) and no longer guards the shared seeders `RolesSeeder.php` and `rightDatabaseSeeder.php` (they seed every module's roles). Still guarded off this branch: `app/Modules/Movement/*`, `routes/movement.php`, this plan, `CLAUDE.md`, `.claude/*`, `database/seeders/Movement*`, `app/Console/Commands/Movement*`, `config/movement.php`, `tests/*/Movement*`, the legacy-drop test, any `database/*movement*` file, and the three `*_drop_legacy_*` migrations (together, every Movement migration).
 > 2. **Movement-owned lines in the shared seeders stay under this plan.** A change to the Movement roles or permissions in `RolesSeeder` or `rightDatabaseSeeder` still needs a revision here, even though the hook no longer blocks the file.
 > 3. **The merge itself** changes no Movement file. Conflicts in shared files (`routes/web.php`, `layouts/app.blade.php`, `AdminReportsService`, `config/execution_needs.php`, `DatabaseSeeder`, lang files, README) are resolved by keeping both sides; the Phase 10 removal of the legacy transport roles stays in force on the merged branch.
+>
+> **Revision 22 (2026-12-13), owner-approved (2026-12-13), recorded before any code** (release v5, item 3.4 of `docs/release-v3/implementation-plan.md`). Context: owner decision Q2 (2026-12-12): *"Movement evaluation = performance indicators derived from its existing data, with no new manual input."* This is the owner request that §17.1 ("KPI system") and §23 ("`movement` KPI module") wait on. Owner answers (2026-12-13): item 1 approved as written; item 2 **(b)**; item 3 **(a)**.
+> 1. **New Phase 11: derived performance indicators** (§19). **DB:** none. **New permission:** none (reuses `movement.reports.view`, D12). **New config key:** `movement.kpi.on_time_tolerance_minutes`, default 10. In scope:
+>    - `Services/MovementKpiService.php`, read-only: `summary(array $filters): array` with the 9C filters (local date range ≤ 366 days, vehicle type). It reuses the `MovementReportService` calculations (shared private logic moves to one place; no second definition of any figure). All times are UTC through `MovementTime`, bucketed by `Asia/Amman` day.
+>    - The indicators. Each is `null` (shown as "—") when its denominator is zero, and never invented:
+>
+>      | # | Indicator | Definition (existing columns only) |
+>      |---|---|---|
+>      | K1 | On-time departure | `in_progress`/`completed` trips with `actual_departure_at` ≤ `planned_departure_at` + tolerance ÷ those trips with an `actual_departure_at` |
+>      | K2 | On-time arrival | `completed` trips with `actual_arrival_at` ≤ `planned_arrival_at` + tolerance ÷ `completed` trips with an `actual_arrival_at` |
+>      | K3 | No-show rate | no-show passengers ÷ (confirmed + no-show) passengers on `in_progress`/`completed` trips (the 9C seats definition, D21) |
+>      | K4 | Seat utilisation | the 9C seats-report total, with and without no-shows (Revision 17 item 3) |
+>      | K5 | Vehicle utilisation | the 9C vehicle-utilisation total |
+>      | K6 | Driver workload | the 9C driver totals: driving hours per driver with at least one trip, and trips per driver-day |
+>      | K7 | Request decision time | average and median hours `submitted_at` → `decided_at` of requests decided in the range |
+>      | K8 | Request outcomes | approved, rejected and cancelled requests ÷ requests submitted in the range; fulfilment = approved requests whose `fulfilment_status` is `completed` ÷ approved requests whose last leg is in the range |
+>      | K9 | Cancellations | cancelled trips ÷ non-draft trips planned in the range; cancelled bookings ÷ bookings on those trips |
+>      | K10 | Merges | merges in the range (`merged_at`), of which reverted (`reverted_at`); trips saved = merges not reverted |
+>
+>    - An indicators page in the Movement reports (`movement.reports.kpi`, `movement.reports.view`), with CSV like the other reports. No vehicle or driver names (aggregates only, so D7 holds).
+>    - **Integration point for the Evaluation module.** Movement exposes `MovementKpiService::summary()` only, and imports no Evaluation code. The "Movement" tab of the Evaluation dashboard is built on the release branch after the merge, outside this plan, and shows the tab only to holders of `movement.reports.view`.
+>    - Tests: `MovementKpiTest` checks each indicator against raw seeded rows, the empty range (no division by zero), the filters, the permission and the CSV. The tests run in disposable containers, as for Phases 0–10.
+> 2. **Branch filter (D24 reopened). Answer: (b), Approved.** The release plan wants the Evaluation dashboard filtered by branch, but trips have no branch (R5). The options, for the owner:
+>    - **(a)** Requests (K7, K8) and bookings (K3, K9 bookings) by their own `branch_id`. Trip indicators (K1, K2, K4–K6, K9 trips, K10) count the trips with at least one counting booking of that branch. This is option (a) of D24.
+>    - **(b)** No branch filter. The Movement figures are organisation-wide only, and the Evaluation tab says so.
+>
+>    Recommendation (not an approval): **(b)** for this release. It keeps R5 untouched, and option (a) can be added later without changing any definition.
+> 3. **The three deferred §17.2 reports** (requests by status; maintenance/unavailability; merged trips) are in the release plan's §3.4. **Answer: (a), Approved: they are built in Phase 11.** The options are: **(a)** include them in Phase 11 as report pages with CSV, with the same filters and permission; or **(b)** keep them in §23. K7, K8 and K10 already cover their headline totals.
+> 4. **Applied with this revision:** §17.1 "KPI system" becomes "Phase 11"; §23 drops the "`movement` KPI module" row (and the three report rows if item 3 is (a)); §19 gains Phase 11 with the scope above; §22 records the D24 answer. The "3 months of real data" caveat in §17.1 stays true: until the module is deployed, the indicators show "—".
 
 ## Labels
 
@@ -1716,10 +1745,10 @@ General conventions for every screen:
 | Main dashboard | Optional "upcoming trips I booked" card | Optional |
 | Super-admin reports (`AdminReportsService:196,226`; `pages/admin/reports/partials/operations.blade.php:11`) | Point `vehicles` → `Movement\Vehicle::count()` (key unchanged) **in 5B**, with the old-master drop (Revision 6). A `trips` count (`Movement\Trip::count()`) stays in Phase 9. Refresh the report cache after deploy | `vehicles`: done in 5B; `trips`: **done in 9C** (`fe4b495`) |
 | Reports hub (`ReportsController.php:17`) and sidebar (`layouts/app.blade.php:247`) | Repoint the card and link to `movement.reports.index`; redirect `/dashboard/reports/transport` | **Done in 9C** (`fe4b495`); the sidebar link is in the Movement group (Revision 18 item 4) |
-| KPI system | Not now. Add a `movement` KPI module after 3 months of real data | Optional |
+| KPI system | Derived indicators (K1–K10) in Phase 11 (Revision 22); `MovementKpiService::summary()` is the only read point for the Evaluation dashboard. Figures stay "—" until there is real execution data | **Phase 11** (Revision 22) |
 | Audit log, notifications | §15 | PROPOSED |
 
-### 17.2 Reports (`movement.reports.view`; filters: date range, vehicle type, vehicle, driver; CSV export. The branch/context filter is deferred, Revision 19 item 1)
+### 17.2 Reports (`movement.reports.view`; filters: date range, vehicle type, vehicle, driver; CSV export. No branch/context filter: D24 answered (b), Revision 22 item 2)
 
 | Report | Calculation |
 |---|---|
@@ -1886,6 +1915,7 @@ flowchart LR
   P7 --> P9
   P8 --> P9
   P9 --> P10[10 Final cleanup: role retirement, docs]
+  P9 --> P11[11 Derived indicators and deferred reports]
 ```
 
 ### Phase 0 — Requirements, architecture approval, inventory
@@ -2381,6 +2411,27 @@ flowchart LR
 
 ---
 
+### Phase 11 — Derived performance indicators and the deferred reports (Revision 22)
+- **Status: built in code (2026-12-13), NOT VERIFIED.** The owner asked to finish the release first and run the tests afterwards, in parallel with a staging check (2026-12-13). So the phase is **not green**: `MovementReportsTest` gained three Phase 11 tests (the three reports against raw rows; K1–K10 against raw rows and the report totals; empty range, page and permission), and they have not run yet. Only `php -l` has run. Docker is not installed on the development machine, so the tests will run on the owner's test database (`orbit_testing`, the owner's standing instruction), not in a disposable container (CLAUDE.md "Test runs"); this deviation is recorded here.
+- **Built:** `MovementKpiService` (K1–K10; K3–K6 and K10 read from the report totals, K7 shares `MovementReportService::decisionHours()` with the requests report); the `requests`, `unavailability` and `merges` reports in `MovementReportService`; the indicators page `movement.reports.show` with `report=kpi` (one row per indicator, same filters, view and CSV); `movement.kpi.on_time_tolerance_minutes`; ar/en lang.
+- **Objective:** measure the service from the data it already records (owner decision Q2: no new manual input), and give the Evaluation dashboard one read point.
+- **In scope:**
+  - `Services/MovementKpiService.php` with `summary(array $filters)`: indicators K1–K10 exactly as defined in Revision 22 item 1, with the 9C filters (local date range ≤ 366 days, vehicle type). Shared calculations with `MovementReportService` live in one place;
+  - config key `movement.kpi.on_time_tolerance_minutes` (default 10), the only new key;
+  - an indicators page in the Movement reports with CSV (`movement.reports.view`);
+  - the three deferred §17.2 reports (requests by status, with the average submit → decision time; maintenance/unavailability; merged trips), each with CSV and the 9C filters (Revision 22 item 3). Requests have no vehicle or driver, so the requests report ignores the vehicle and driver filters, as the 9C cancellations report does;
+  - ar/en lang for the new pages; the reports-index links.
+- **Out of scope:** any table or column; any new permission; a branch or context filter (D24 (b)); the Evaluation dashboard tab (built on the release branch, outside this plan); any manual rating or feedback input; email/SMS.
+- **DB:** none. **Decisions:** D7, D12, D21, D24: all Approved.
+- **Security:** `movement.reports.view` on every page and export; aggregates only on the indicators page (D7); vehicles and drivers in the three reports follow the 9C D7 rules.
+- **Acceptance:**
+  - each indicator and each new report reconciles with raw rows on a seeded test DB;
+  - an empty range gives "—" (null), never a division by zero;
+  - the pages and exports refuse users without `movement.reports.view`.
+- **Tests:** `MovementKpiTest` and additions to `MovementReportsTest`, in disposable containers; then one full-suite run against the baseline.
+- **Production:** code only; no migration and no seeder. `php artisan optimize:clear`, then `config:cache`, `route:cache` and `view:cache`.
+- **Rollback:** code only.
+
 ## 20. Risks and mitigations
 
 | Risk | Impact | Mitigation |
@@ -2476,7 +2527,7 @@ Decisions marked **Approved** may be implemented. All others are **open (DECISIO
 | D21 | No-show seats: keep counted for the whole span, or release them for later sections? | **Decision:** keep counted for the whole span | **Approved**: project owner, 2026-12-08 (Revision 16 item 2) | Phase 9 |
 | D22 | Paired trips: should the driver wait with the vehicle by default (`driver_waits_between`)? | **Decision:** yes. `driver_waits_between` defaults to the pair's `vehicle_waits_between`; the manager can change it per pair (§13.7) | **Approved**: project owner, 2026-11-18 | Phase 5 |
 | D23 | Legacy redirects (old B URLs → `movement.requests.index`, plus any later legacy redirects): keep them until old `in_app_notifications` rows that link to legacy URLs are purged, or remove them on a fixed date? | **Decision:** remove them all in Phase 10; no production notice links to a legacy URL (the deployment pre-flight checks it) | **Approved**: project owner, 2026-12-08 (Revision 19 item 5). **Done** in Phase 10 | Phase 10 |
-| D24 | What does the §17.2 "branch/context metadata" report filter mean, given that trips have no branch (R5)? | (a) trip reports: trips with at least one counting booking of that branch/context; cancellations: the request and booking rows of that branch/context; or (b) remove the filter | **Dropped for now**: project owner, 2026-12-08 (Revision 19 item 1); in the Deferred backlog with both options | Deferred backlog |
+| D24 | What does the §17.2 "branch/context metadata" report filter mean, given that trips have no branch (R5)? | (a) trip reports: trips with at least one counting booking of that branch/context; cancellations: the request and booking rows of that branch/context; or (b) remove the filter | **Approved (b): no branch/context filter**: project owner, 2026-12-13 (Revision 22 item 2; earlier dropped for now, Revision 19 item 1) | — |
 
 ---
 
@@ -2489,13 +2540,10 @@ Every item deferred so far that has no phase (the three deferred reports confirm
 | Google Maps Platform part (8C): Routes API running times, Places Autocomplete, `RouteEstimator`, the `movement.maps.platform_enabled` flag | §9.1–9.3, Phase 8 | No billing key approved; manual running times work | D10 (currently "no key") |
 | Breakdown reassignment: changing the vehicle (or driver) of an `in_progress` trip with a reason | §13.6 "Vehicle reassigned" row | In-progress trips stay non-editable; needs its own locking, audit and notice design | A new owner decision (no D-number yet) |
 | Events "Request transport" link and `MovementRequest::forContext()` | §17.1 | Touches Events code; not needed for Movement operations | D17 |
-| Reports: requests by status; maintenance/unavailability; merged trips | §17.2 | Phase 9 builds the five core reports first (Revision 16 item 10) | An owner request to schedule them (no D-number) |
-| Reports: the "branch/context metadata" filter. Options: (a) trip reports count trips with at least one counting booking of that branch/context, and cancellations filter their request and booking rows; (b) no such filter | §17.2 | Trips carry no branch (R5); dropped for now (Revision 19 item 1) | D24 |
 | Passenger manifest (`movement_booking_passengers`, individual passenger names) | §7.10, D9 | Counts and booker names cover Phase 9 | D9 (manifest part) |
 | Email or SMS notifications | §15.5 | No existing channel; in-app only | D15 (Approved in-app only; reopening needs a new decision) |
 | Releasing no-show seats for later sections | §11.1, §13.6 | Keep counted for now | D21 (revisit with execution data) |
 | Main dashboard "upcoming trips I booked" card | §17.1 | Optional | An owner request (no D-number) |
-| `movement` KPI module | §17.1 | Needs about 3 months of real data | An owner request (no D-number) |
 | Request feedback ratings; odometer, fuel and insurance tracking; recurring trips | §19 "Required vs optional" | Optional scope; risk of scope creep (§20) | An owner request (no D-number) |
 | Application-wide soft deletes for `users` and `branches` | D11 | Cross-cutting, outside the Movement module | D11 |
 | Monthly-activity edit rights for movement roles | §17.1, D18 | Events-owned | D18 (Events owners) |
