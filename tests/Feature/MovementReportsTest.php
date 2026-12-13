@@ -447,9 +447,13 @@ class MovementReportsTest extends TestCase
     public function test_indicators_are_null_on_an_empty_range_and_the_page_needs_the_permission(): void
     {
         $empty = $this->kpi(['from' => '2031-01-01', 'to' => '2031-01-07']);
-        foreach (['k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8a', 'k9t', 'k9b', 'k10h'] as $key) {
+        foreach (['k1', 'k2', 'k3', 'k4', 'k6', 'k7', 'k8a', 'k9t', 'k9b', 'k10h'] as $key) {
             $this->assertNull($empty[$key], $key);
         }
+        // K5 (§17.1) is the vehicle report's utilisation total: the active vehicles were available and unused, so 0, not null.
+        $vehicles = $this->report(MovementReportService::VEHICLES, ['from' => '2031-01-01', 'to' => '2031-01-07']);
+        $this->assertSame($vehicles['totals']['utilisation'], $empty['k5']);
+        $this->assertEquals(0, $empty['k5']);
         $this->assertSame(0, $empty['k10']);
 
         $this->actingAs($this->manager)->get(route('movement.reports.show', ['report' => 'kpi'] + self::RANGE))
