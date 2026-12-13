@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('page_title', 'إدارة إفطارات رمضان')
+@section('title', 'إدارة إفطارات رمضان')
 @section('content')
 <div class="container py-4" dir="rtl">
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><div><h1 class="h3 mb-1">إعدادات إفطارات رمضان</h1><p class="text-muted mb-0">فترات رمضان والإرشادات المنشورة فقط.</p></div><a class="btn btn-outline-success" href="{{ route('role.super_admin.ramadan_reference_data.index') }}">البيانات المرجعية</a></div>

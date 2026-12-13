@@ -57,7 +57,7 @@
         && ! $user?->hasAnyRole(['super_admin', 'relations_manager', 'relations_officer', 'supervisor', 'branch_coordinator', 'executive_manager']);
     $canAccessAdminSidebar = $user && (
         $user->hasRole('super_admin')
-        || $user->canAny(['users.view', 'roles.view', 'workflows.manage', 'branches.manage'])
+        || $user->canAny(['users.view', 'roles.view', 'workflows.manage', 'branches.manage', 'settings.manage', 'reference_data.manage', 'admin_reports.view'])
     );
     $canAccessMaintenanceSidebar = $user && ($user->hasRole('maintenance_officer') || request()->routeIs('role.maintenance.*'));
     // Phase 2: only operational reports remain here; the KPI section arrives in Phase 3.
@@ -145,27 +145,37 @@
 
             @if ($canAccessAdminSidebar)
                 <li class="side-comment px-3 pt-2">الإدارة والصلاحيات</li>
+                @can('users.view')
                 <li class="side-item {{ request()->routeIs('role.super_admin.users*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.users') }}"><i class="fas fa-users"></i><span>{{ __('app.roles.super_admin.sidebar.users') }}</span></a></li>
+                @endcan
+                @can('roles.view')
                 <li class="side-item {{ request()->routeIs('role.super_admin.roles*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.roles') }}"><i class="fas fa-user-shield"></i><span>{{ __('app.roles.super_admin.sidebar.roles') }}</span></a></li>
+                @endcan
+                @can('workflows.manage')
                 <li class="side-item {{ request()->routeIs('role.super_admin.workflows*') || request()->routeIs('role.super_admin.workflow_steps*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.workflows') }}"><i class="fas fa-diagram-project"></i><span>{{ __('app.roles.super_admin.actions.workflows.title') }}</span></a></li>
+                @endcan
+                @can('branches.manage')
                 <li class="side-item {{ request()->routeIs('role.super_admin.branches*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.branches') }}"><i class="fas fa-building"></i><span>{{ __('app.roles.super_admin.sidebar.branches') }}</span></a></li>
+                @endcan
+                @can('workflows.manage')
                 <li class="side-item {{ request()->routeIs('role.super_admin.approvals*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.approvals') }}"><i class="fas fa-list-check"></i><span>{{ __('app.roles.super_admin.sidebar.approvals') }}</span></a></li>
-                @if($user?->hasRole('super_admin'))
+                @endcan
+                @can('admin_reports.view')
                 <li class="side-item {{ request()->routeIs('role.super_admin.reports') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.reports') }}"><i class="fas fa-chart-simple"></i><span>تقارير الإدارة</span></a></li>
+                @endcan
+                @php($canReferenceHub = app(\App\Services\ReferenceData\ReferenceDataHub::class)->canAccess($user))
+                @if($canReferenceHub || $user->canAny(['settings.manage', 'reference_data.manage']))
                 <li class="side-comment px-3 pt-2">الإعدادات والبيانات المرجعية</li>
-                <li class="side-item {{ request()->routeIs('role.super_admin.site_settings.*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.site_settings.index') }}"><i class="fas fa-gear"></i><span>إعدادات الموقع</span></a></li>
-                <li class="side-item {{ request()->routeIs('role.super_admin.events_lookups.*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.events_lookups.index') }}"><i class="fas fa-database"></i><span>البيانات المرجعية العامة</span></a></li>
-                <li class="side-item {{ request()->routeIs('role.super_admin.relations_reference_data.*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.relations_reference_data.index') }}"><i class="fas fa-address-card"></i><span>البيانات المرجعية للعلاقات</span></a></li>
-                @php($ramadanAdminOpen = request()->routeIs('events.ramadan.admin.*') || request()->routeIs('role.super_admin.ramadan_reference_data.*'))
-                <li class="side-item {{ $ramadanAdminOpen ? 'selected' : '' }}"><a href="#ramadanAdminMenu" data-bs-toggle="collapse" aria-expanded="{{ $ramadanAdminOpen ? 'true' : 'false' }}" aria-controls="ramadanAdminMenu"><i class="fas fa-moon"></i><span>إفطارات رمضان</span></a></li>
-                <li id="ramadanAdminMenu" class="collapse {{ $ramadanAdminOpen ? 'show' : '' }}">
-                    <ul class="list-unstyled pe-3 mb-2">
-                        <li class="side-item {{ request()->routeIs('events.ramadan.admin.index') ? 'selected' : '' }}"><a href="{{ route('events.ramadan.admin.index') }}"><i class="fas fa-sliders"></i><span>الإعدادات</span></a></li>
-                        <li class="side-item {{ request()->routeIs('role.super_admin.ramadan_reference_data.*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.ramadan_reference_data.index') }}"><i class="fas fa-database"></i><span>البيانات المرجعية الرمضانية</span></a></li>
-                        <li class="side-item {{ request()->routeIs('events.ramadan.admin.mobilization-methods.*') ? 'selected' : '' }}"><a href="{{ route('events.ramadan.admin.mobilization-methods.index') }}"><i class="fas fa-bullhorn"></i><span>طرق الحشد والاستقطاب</span></a></li>
-                    </ul>
-                </li>
                 @endif
+                @can('settings.manage')
+                <li class="side-item {{ request()->routeIs('role.super_admin.site_settings.*') ? 'selected' : '' }}"><a href="{{ route('role.super_admin.site_settings.index') }}"><i class="fas fa-gear"></i><span>إعدادات الموقع</span></a></li>
+                @endcan
+                @if($canReferenceHub)
+                <li class="side-item {{ request()->routeIs('admin.reference_data.hub') || request()->routeIs('role.super_admin.events_lookups.*') || request()->routeIs('role.super_admin.relations_reference_data.*') || request()->routeIs('role.super_admin.ramadan_reference_data.*') || request()->routeIs('events.ramadan.admin.mobilization-methods.*') ? 'selected' : '' }}"><a href="{{ route('admin.reference_data.hub') }}"><i class="fas fa-database"></i><span>{{ __('reference_data.title') }}</span></a></li>
+                @endif
+                @can('reference_data.manage')
+                <li class="side-item {{ request()->routeIs('events.ramadan.admin.index') ? 'selected' : '' }}"><a href="{{ route('events.ramadan.admin.index') }}"><i class="fas fa-moon"></i><span>إعدادات إفطارات رمضان</span></a></li>
+                @endcan
             @endif
 
             @if(! $isCommunicationHeadOnly)

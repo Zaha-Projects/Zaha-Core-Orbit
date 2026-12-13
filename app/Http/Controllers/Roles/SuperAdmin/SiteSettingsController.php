@@ -29,8 +29,6 @@ class SiteSettingsController extends Controller
             'admin_reports_cache_ttl_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'admin_reports_cache_prefix' => ['required', 'string', 'max:120'],
             'monthly_plan_lock_days' => ['nullable', 'integer', 'min:0', 'max:31'],
-            'branch_monthly_score_weight_satisfaction' => ['nullable', 'integer', 'min:0', 'max:100'],
-            'branch_monthly_score_weight_commitment' => ['nullable', 'integer', 'min:0', 'max:100'],
         ]);
 
         $data['admin_reports_cache_enabled'] = $request->boolean('admin_reports_cache_enabled') ? '1' : '0';

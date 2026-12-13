@@ -81,5 +81,7 @@ class RolePermissionSeeder extends Seeder
                 ]
             );
         }
+
+        $this->call(AdminPagePermissionSeeder::class);
     }
 }

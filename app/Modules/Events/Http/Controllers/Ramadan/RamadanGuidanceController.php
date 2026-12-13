@@ -33,7 +33,7 @@ class RamadanGuidanceController extends Controller
 
     public function edit(Request $request)
     {
-        abort_unless($request->user()->hasRole('super_admin'), 403);
+        abort_unless($request->user()->can('reference_data.manage'), 403);
         $guidance = $this->acceptance->currentOrFail();
         $sections = json_decode($guidance->content, true);
         $content = is_array($sections) ? collect($sections)->map(function ($section) {
@@ -45,7 +45,7 @@ class RamadanGuidanceController extends Controller
 
     public function update(Request $request)
     {
-        abort_unless($request->user()->hasRole('super_admin'), 403);
+        abort_unless($request->user()->can('reference_data.manage'), 403);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string'],

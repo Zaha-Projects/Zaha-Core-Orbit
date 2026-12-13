@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('page_title', 'إعدادات الموقع والكاش')
+@section('title', 'إعدادات الموقع والكاش')
 @section('page_breadcrumb', 'إعدادات الموقع والكاش')
 
 @section('content')
@@ -10,10 +10,14 @@
                 <h1 class="h4 mb-2">إعدادات الموقع والكاش</h1>
                 <p class="text-muted mb-0">إدارة كاش التقارير، تفعيل/تعطيل الكاش، ومفاتيح الإعدادات القابلة للتعديل.</p>
             </div>
+            @can('admin_reports.view')
             <a class="btn btn-outline-primary" href="{{ route('role.super_admin.reports', ['tab' => 'relations', 'report_year' => $reportYear, 'report_month' => $reportMonth]) }}">
                 الرجوع للتقارير
             </a>
+            @endcan
+            @can('reference_data.manage')
             <a class="btn btn-outline-success" href="{{ route('role.super_admin.ramadan_reference_data.index') }}">إدارة البيانات المرجعية</a>
+            @endcan
         </div>
     </div>
 
@@ -44,17 +48,9 @@
                             <label class="form-label">بادئة مفاتيح الكاش</label>
                             <input class="form-control" name="admin_reports_cache_prefix" value="{{ $cacheConfig['prefix'] }}" maxlength="120">
                         </div>
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-6">
                             <label class="form-label">أيام قفل الخطة الشهرية</label>
                             <input class="form-control" type="number" name="monthly_plan_lock_days" value="{{ \App\Models\Setting::valueOf('monthly_plan_lock_days', '5') }}" min="0" max="31">
-                        </div>
-                        <div class="col-12 col-md-4">
-                            <label class="form-label">وزن الرضا الشهري</label>
-                            <input class="form-control" type="number" name="branch_monthly_score_weight_satisfaction" value="{{ \App\Models\Setting::valueOf('branch_monthly_score_weight_satisfaction', '40') }}" min="0" max="100">
-                        </div>
-                        <div class="col-12 col-md-4">
-                            <label class="form-label">وزن الالتزام الشهري</label>
-                            <input class="form-control" type="number" name="branch_monthly_score_weight_commitment" value="{{ \App\Models\Setting::valueOf('branch_monthly_score_weight_commitment', '60') }}" min="0" max="100">
                         </div>
                         <div class="col-12 d-flex justify-content-end">
                             <button class="btn btn-primary" type="submit">حفظ الإعدادات</button>

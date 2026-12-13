@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('page_title', 'طرق الحشد والاستقطاب')
+@section('title', 'طرق الحشد والاستقطاب')
 @section('content')
 <div class="container py-4" dir="rtl">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">

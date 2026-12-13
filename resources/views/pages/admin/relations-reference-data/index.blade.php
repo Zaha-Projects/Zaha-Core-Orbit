@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('page_title', 'البيانات المرجعية للعلاقات')
+@section('title', 'البيانات المرجعية للعلاقات')
 @section('content')
 @php($titles = ['target_groups' => 'الفئات المستهدفة', 'execution_needs' => 'احتياجات التنفيذ', 'event_goals' => 'أهداف إقامة الفعالية', 'pre_evaluation_questions' => 'أسئلة التقييم القبلي'])
 <div class="container py-4" dir="rtl">

@@ -15,7 +15,7 @@
     };
 @endphp
 
-@section('page_title', $title)
+@section('title', $title)
 @section('page_breadcrumb', $title)
 @section('enable_header_search', '1')
 
@@ -26,9 +26,11 @@
                 <h1 class="h4 mb-2">{{ $title }}</h1>
                 <p class="text-muted mb-0">{{ $subtitle }}</p>
             </div>
+            @can('settings.manage')
             <a class="btn btn-outline-primary" href="{{ route('role.super_admin.site_settings.index', ['report_year' => $reportYear, 'report_month' => $reportMonth]) }}">
                 <i class="fas fa-gear me-1"></i> إعدادات الموقع والكاش
             </a>
+            @endcan
         </div>
     </div>
 

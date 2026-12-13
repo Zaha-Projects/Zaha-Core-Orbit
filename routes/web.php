@@ -15,6 +15,7 @@ use App\Http\Controllers\Web\Access\WorkflowsController as SuperAdminWorkflowsCo
 use App\Http\Controllers\Roles\SuperAdmin\ReportsController as SuperAdminReportsController;
 use App\Http\Controllers\Roles\SuperAdmin\SiteSettingsController as SuperAdminSiteSettingsController;
 use App\Http\Controllers\Roles\SuperAdmin\RamadanReferenceDataController;
+use App\Http\Controllers\Roles\SuperAdmin\ReferenceDataHubController;
 use App\Http\Controllers\Roles\SuperAdmin\RelationsReferenceDataController;
 use App\Modules\Events\Http\Controllers\Admin\RamadanAdminController;
 use App\Modules\Events\Http\Controllers\Admin\RamadanPeriodController;
@@ -173,10 +174,10 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile/email-editing', [ProfileController::class, 'updateEmailEditing'])->middleware('role_or_permission:super_admin|users.manage')->name('profile.email_editing.update');
     Route::get('/directory/users', [UserDirectoryController::class, 'index'])->name('directory.users.index');
     Route::redirect('/dashboard/admin', '/dashboard')->name('role.super_admin.dashboard'); // Phase 2: retired orphan launcher dashboard
-    Route::get('/dashboard/admin/reports', [SuperAdminReportsController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.reports');
-    Route::get('/dashboard/admin/site-settings', [SuperAdminSiteSettingsController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.site_settings.index');
-    Route::put('/dashboard/admin/site-settings', [SuperAdminSiteSettingsController::class, 'update'])->middleware('role:super_admin')->name('role.super_admin.site_settings.update');
-    Route::prefix('/dashboard/events/ramadan/admin')->name('events.ramadan.admin.')->middleware('role:super_admin')->group(function () {
+    Route::get('/dashboard/admin/reports', [SuperAdminReportsController::class, 'index'])->middleware('role_or_permission:super_admin|admin_reports.view')->name('role.super_admin.reports');
+    Route::get('/dashboard/admin/site-settings', [SuperAdminSiteSettingsController::class, 'index'])->middleware('role_or_permission:super_admin|settings.manage')->name('role.super_admin.site_settings.index');
+    Route::put('/dashboard/admin/site-settings', [SuperAdminSiteSettingsController::class, 'update'])->middleware('role_or_permission:super_admin|settings.manage')->name('role.super_admin.site_settings.update');
+    Route::prefix('/dashboard/events/ramadan/admin')->name('events.ramadan.admin.')->middleware('role_or_permission:super_admin|reference_data.manage')->group(function () {
         Route::get('/', [RamadanAdminController::class, 'index'])->name('index');
         Route::put('/dashboard-visibility', [RamadanDashboardSettingController::class, 'update'])->name('dashboard-visibility.update');
         Route::post('/periods', [RamadanPeriodController::class, 'store'])->name('periods.store');
@@ -195,18 +196,19 @@ Route::middleware('auth')->group(function () {
         Route::put('/mobilization-methods/{method}', [MobilizationMethodController::class, 'update'])->name('mobilization-methods.update');
         Route::patch('/mobilization-methods/{method}/toggle', [MobilizationMethodController::class, 'toggle'])->name('mobilization-methods.toggle');
     });
-    Route::get('/dashboard/admin/relations-reference-data', [RelationsReferenceDataController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.relations_reference_data.index');
-    Route::post('/dashboard/admin/relations-reference-data/{resource}', [RelationsReferenceDataController::class, 'store'])->middleware('role:super_admin')->name('role.super_admin.relations_reference_data.store');
-    Route::put('/dashboard/admin/relations-reference-data/{resource}/{id}', [RelationsReferenceDataController::class, 'update'])->whereNumber('id')->middleware('role:super_admin')->name('role.super_admin.relations_reference_data.update');
-    Route::patch('/dashboard/admin/relations-reference-data/{resource}/{id}/toggle', [RelationsReferenceDataController::class, 'toggle'])->whereNumber('id')->middleware('role:super_admin')->name('role.super_admin.relations_reference_data.toggle');
-    Route::delete('/dashboard/admin/relations-reference-data/{resource}/{id}', [RelationsReferenceDataController::class, 'destroy'])->whereNumber('id')->middleware('role:super_admin')->name('role.super_admin.relations_reference_data.destroy');
-    Route::get('/dashboard/admin/ramadan-reference-data', [RamadanReferenceDataController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.ramadan_reference_data.index');
-    Route::post('/dashboard/admin/ramadan-reference-data/{resource}', [RamadanReferenceDataController::class, 'store'])->middleware('role:super_admin')->name('role.super_admin.ramadan_reference_data.store');
-    Route::put('/dashboard/admin/ramadan-reference-data/{resource}/{id}', [RamadanReferenceDataController::class, 'update'])->whereNumber('id')->middleware('role:super_admin')->name('role.super_admin.ramadan_reference_data.update');
-    Route::post('/dashboard/admin/site-settings/cache/refresh', [SuperAdminSiteSettingsController::class, 'refreshReportCache'])->middleware('role:super_admin')->name('role.super_admin.site_settings.cache.refresh');
-    Route::delete('/dashboard/admin/site-settings/cache/report', [SuperAdminSiteSettingsController::class, 'deleteReportCache'])->middleware('role:super_admin')->name('role.super_admin.site_settings.cache.delete');
-    Route::delete('/dashboard/admin/site-settings/cache/application', [SuperAdminSiteSettingsController::class, 'clearApplicationCache'])->middleware('role:super_admin')->name('role.super_admin.site_settings.cache.clear_all');
-    Route::get('/dashboard/admin/monthly-activities/change-requests/reports', [MonthlyActivityReportsController::class, 'changeRequestReports'])->middleware('role:super_admin')->name('role.super_admin.monthly_activities.change_requests.reports');
+    Route::get('/dashboard/admin/reference-data', ReferenceDataHubController::class)->name('admin.reference_data.hub');
+    Route::get('/dashboard/admin/relations-reference-data', [RelationsReferenceDataController::class, 'index'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.relations_reference_data.index');
+    Route::post('/dashboard/admin/relations-reference-data/{resource}', [RelationsReferenceDataController::class, 'store'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.relations_reference_data.store');
+    Route::put('/dashboard/admin/relations-reference-data/{resource}/{id}', [RelationsReferenceDataController::class, 'update'])->whereNumber('id')->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.relations_reference_data.update');
+    Route::patch('/dashboard/admin/relations-reference-data/{resource}/{id}/toggle', [RelationsReferenceDataController::class, 'toggle'])->whereNumber('id')->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.relations_reference_data.toggle');
+    Route::delete('/dashboard/admin/relations-reference-data/{resource}/{id}', [RelationsReferenceDataController::class, 'destroy'])->whereNumber('id')->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.relations_reference_data.destroy');
+    Route::get('/dashboard/admin/ramadan-reference-data', [RamadanReferenceDataController::class, 'index'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.ramadan_reference_data.index');
+    Route::post('/dashboard/admin/ramadan-reference-data/{resource}', [RamadanReferenceDataController::class, 'store'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.ramadan_reference_data.store');
+    Route::put('/dashboard/admin/ramadan-reference-data/{resource}/{id}', [RamadanReferenceDataController::class, 'update'])->whereNumber('id')->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.ramadan_reference_data.update');
+    Route::post('/dashboard/admin/site-settings/cache/refresh', [SuperAdminSiteSettingsController::class, 'refreshReportCache'])->middleware('role_or_permission:super_admin|settings.manage')->name('role.super_admin.site_settings.cache.refresh');
+    Route::delete('/dashboard/admin/site-settings/cache/report', [SuperAdminSiteSettingsController::class, 'deleteReportCache'])->middleware('role_or_permission:super_admin|settings.manage')->name('role.super_admin.site_settings.cache.delete');
+    Route::delete('/dashboard/admin/site-settings/cache/application', [SuperAdminSiteSettingsController::class, 'clearApplicationCache'])->middleware('role_or_permission:super_admin|settings.manage')->name('role.super_admin.site_settings.cache.clear_all');
+    Route::get('/dashboard/admin/monthly-activities/change-requests/reports', [MonthlyActivityReportsController::class, 'changeRequestReports'])->middleware('role_or_permission:super_admin|admin_reports.view')->name('role.super_admin.monthly_activities.change_requests.reports');
     Route::get('/dashboard/admin/roles', [SuperAdminRolesManagementController::class, 'index'])->middleware('role_or_permission:super_admin|roles.view')->name('role.super_admin.roles');
     Route::post('/dashboard/admin/roles', [SuperAdminRolesManagementController::class, 'store'])->middleware('role_or_permission:super_admin|roles.manage')->name('role.super_admin.roles.store');
     Route::put('/dashboard/admin/roles/{role}', [SuperAdminRolesManagementController::class, 'update'])->middleware('role_or_permission:super_admin|roles.manage')->name('role.super_admin.roles.update');
@@ -223,23 +225,23 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/admin/users/{user}', [SuperAdminUsersManagementController::class, 'show'])->middleware('role_or_permission:super_admin|users.view')->name('role.super_admin.users.show');
     Route::put('/dashboard/admin/users/{user}', [SuperAdminUsersManagementController::class, 'update'])->middleware('role_or_permission:super_admin|users.manage')->name('role.super_admin.users.update');
     Route::delete('/dashboard/admin/users/{user}', [SuperAdminUsersManagementController::class, 'destroy'])->middleware('role_or_permission:super_admin|users.manage')->name('role.super_admin.users.destroy');
-    Route::get('/dashboard/admin/branches', [SuperAdminBranchesManagementController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.branches');
-    Route::post('/dashboard/admin/branches', [SuperAdminBranchesManagementController::class, 'store'])->middleware('role:super_admin')->name('role.super_admin.branches.store');
-    Route::put('/dashboard/admin/branches/{branch}', [SuperAdminBranchesManagementController::class, 'update'])->middleware('role:super_admin')->name('role.super_admin.branches.update');
-    Route::delete('/dashboard/admin/branches/{branch}', [SuperAdminBranchesManagementController::class, 'destroy'])->middleware('role:super_admin')->name('role.super_admin.branches.destroy');
-    Route::get('/dashboard/admin/approvals', [SuperAdminApprovalsController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.approvals');
+    Route::get('/dashboard/admin/branches', [SuperAdminBranchesManagementController::class, 'index'])->middleware('role_or_permission:super_admin|branches.manage')->name('role.super_admin.branches');
+    Route::post('/dashboard/admin/branches', [SuperAdminBranchesManagementController::class, 'store'])->middleware('role_or_permission:super_admin|branches.manage')->name('role.super_admin.branches.store');
+    Route::put('/dashboard/admin/branches/{branch}', [SuperAdminBranchesManagementController::class, 'update'])->middleware('role_or_permission:super_admin|branches.manage')->name('role.super_admin.branches.update');
+    Route::delete('/dashboard/admin/branches/{branch}', [SuperAdminBranchesManagementController::class, 'destroy'])->middleware('role_or_permission:super_admin|branches.manage')->name('role.super_admin.branches.destroy');
+    Route::get('/dashboard/admin/approvals', [SuperAdminApprovalsController::class, 'index'])->middleware('role_or_permission:super_admin|workflows.manage')->name('role.super_admin.approvals');
 
-    Route::get('/dashboard/admin/events-lookups', [EventLookupsController::class, 'index'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.index');
-    Route::post('/dashboard/admin/events-lookups/departments', [EventLookupsController::class, 'storeDepartment'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.departments.store');
-    Route::put('/dashboard/admin/events-lookups/departments/{department}', [EventLookupsController::class, 'updateDepartment'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.departments.update');
-    Route::post('/dashboard/admin/events-lookups/department-units', [EventLookupsController::class, 'storeDepartmentUnit'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.department_units.store');
-    Route::put('/dashboard/admin/events-lookups/department-units/{departmentUnit}', [EventLookupsController::class, 'updateDepartmentUnit'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.department_units.update');
-    Route::post('/dashboard/admin/events-lookups/event-categories', [EventLookupsController::class, 'storeEventCategory'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.event_categories.store');
-    Route::put('/dashboard/admin/events-lookups/event-categories/{eventCategory}', [EventLookupsController::class, 'updateEventCategory'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.event_categories.update');
-    Route::post('/dashboard/admin/events-lookups/status-lookups', [EventLookupsController::class, 'storeStatusLookup'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.status_lookups.store');
-    Route::put('/dashboard/admin/events-lookups/status-lookups/{eventStatusLookup}', [EventLookupsController::class, 'updateStatusLookup'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.status_lookups.update');
-    Route::post('/dashboard/admin/events-lookups/zaha-time-options', [EventLookupsController::class, 'storeZahaTimeOption'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.zaha_time_options.store');
-    Route::put('/dashboard/admin/events-lookups/zaha-time-options/{zahaTimeOption}', [EventLookupsController::class, 'updateZahaTimeOption'])->middleware('role:super_admin')->name('role.super_admin.events_lookups.zaha_time_options.update');
+    Route::get('/dashboard/admin/events-lookups', [EventLookupsController::class, 'index'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.index');
+    Route::post('/dashboard/admin/events-lookups/departments', [EventLookupsController::class, 'storeDepartment'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.departments.store');
+    Route::put('/dashboard/admin/events-lookups/departments/{department}', [EventLookupsController::class, 'updateDepartment'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.departments.update');
+    Route::post('/dashboard/admin/events-lookups/department-units', [EventLookupsController::class, 'storeDepartmentUnit'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.department_units.store');
+    Route::put('/dashboard/admin/events-lookups/department-units/{departmentUnit}', [EventLookupsController::class, 'updateDepartmentUnit'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.department_units.update');
+    Route::post('/dashboard/admin/events-lookups/event-categories', [EventLookupsController::class, 'storeEventCategory'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.event_categories.store');
+    Route::put('/dashboard/admin/events-lookups/event-categories/{eventCategory}', [EventLookupsController::class, 'updateEventCategory'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.event_categories.update');
+    Route::post('/dashboard/admin/events-lookups/status-lookups', [EventLookupsController::class, 'storeStatusLookup'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.status_lookups.store');
+    Route::put('/dashboard/admin/events-lookups/status-lookups/{eventStatusLookup}', [EventLookupsController::class, 'updateStatusLookup'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.status_lookups.update');
+    Route::post('/dashboard/admin/events-lookups/zaha-time-options', [EventLookupsController::class, 'storeZahaTimeOption'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.zaha_time_options.store');
+    Route::put('/dashboard/admin/events-lookups/zaha-time-options/{zahaTimeOption}', [EventLookupsController::class, 'updateZahaTimeOption'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('role.super_admin.events_lookups.zaha_time_options.update');
     Route::redirect('/dashboard/relations/manager', '/dashboard')->name('role.relations_manager.dashboard'); // Phase 2: retired orphan launcher dashboard
     Route::redirect('/dashboard/relations/officer', '/dashboard')->name('role.relations_officer.dashboard'); // Phase 2: retired orphan launcher dashboard
     Route::get('/dashboard/relations/agenda', [RelationsAgendaEventsController::class, 'index'])->middleware('role_or_permission:relations_manager|relations_officer|executive_manager|programs_manager|super_admin|agenda.view')->middleware('branch.isolation')->name('role.relations.agenda.index');
@@ -321,11 +323,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/{monitoringReport}', [RamadanMonitoringReviewController::class, 'show'])->whereNumber('monitoringReport')->name('show');
         Route::post('/{monitoringReport}/decision', [RamadanMonitoringReviewController::class, 'decide'])->whereNumber('monitoringReport')->name('decision');
     });
-    Route::prefix('dashboard/events/ramadan/guidance')->name('events.ramadan.guidance.')->middleware(['branch.isolation', 'role_or_permission:relations_manager|relations_officer|super_admin|ramadan_iftars.create'])->group(function () {
+    Route::prefix('dashboard/events/ramadan/guidance')->name('events.ramadan.guidance.')->middleware(['branch.isolation', 'role_or_permission:relations_manager|relations_officer|super_admin|ramadan_iftars.create|reference_data.manage'])->group(function () {
         Route::get('/', [RamadanGuidanceController::class, 'show'])->name('show');
         Route::post('/accept', [RamadanGuidanceController::class, 'accept'])->name('accept');
-        Route::get('/edit', [RamadanGuidanceController::class, 'edit'])->middleware('role:super_admin')->name('edit');
-        Route::post('/revision', [RamadanGuidanceController::class, 'update'])->middleware('role:super_admin')->name('update');
+        Route::get('/edit', [RamadanGuidanceController::class, 'edit'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('edit');
+        Route::post('/revision', [RamadanGuidanceController::class, 'update'])->middleware('role_or_permission:super_admin|reference_data.manage')->name('update');
     });
 
     Route::get('/dashboard/relations/monthly-activities', [MonthlyActivitiesBrowseController::class, 'index'])->middleware('role_or_permission:relations_manager|relations_officer|volunteer_coordinator|programs_manager|super_admin|monthly_activities.view')->middleware('branch.isolation')->name('role.relations.activities.index');

@@ -111,8 +111,10 @@ php artisan db:seed --class=PreEvaluationQuestionSeeder --force
    php artisan db:seed --class=MovementRetireLegacyRolesSeeder --force
    php artisan db:seed --class=ActivityEvaluationFormSeeder --force
    php artisan db:seed --class=PreEvaluationQuestionSeeder --force
+   php artisan db:seed --class=AdminPagePermissionSeeder --force
    ```
 2. `EventReferenceDataSeeder` (الأقسام، أنواع الفعاليات، الفئات المستهدفة، الأهداف، طرق المتابعة، التصنيفات) **ليس إضافيًا بالكامل**: يستدعي `DepartmentSeeder` الذي يوفّق كتالوج الأقسام. قارن أثره على الستيجينج أولًا، ثم شغّله في الإنتاج إن كان الأثر مقبولًا.
+3. صفحات الإدارة (الفروع، شرح الاعتمادات، إعدادات الموقع والكاش، البيانات المرجعية وإعدادات رمضان، تقارير الإدارة) صارت محمية بـ `role_or_permission:super_admin|<صلاحية>`. مدير النظام يفتحها كما كان حتى قبل تشغيل أي سيدر. `AdminPagePermissionSeeder` ينشئ `settings.manage` و`reference_data.manage` و`admin_reports.view` ويمنحها لـ `super_admin` فقط. منحها لدور آخر قرار إداري يتم من «الأدوار»، ولا يمنحها أي سيدر.
 3. صلاحيات الإفطارات الرمضانية (`ramadan_iftars.*`) لا يمنحها اليوم إلا `RolePermissionSeeder`/`RolesSeeder`. قارن على الستيجينج الأدوار قبل §6.1 وبعده، ثم امنح الفرق نفسه في الإنتاج يدويًا من «الأدوار»، أو شغّل السيدرين بعد قبول أثرهما.
 
 ## 7. الكاش والتشغيل

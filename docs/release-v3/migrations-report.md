@@ -79,6 +79,7 @@
 | `RamadanReferenceDataSeeder` | الكل | الترتيب المعتمد لمراجع رمضان وفترته وإرشاداته (`docs/events-staging-cutover-runbook.md`، خطة السيدرات) |
 | `CanonicalExecutionNeedTypeSeeder` | الكل | الاحتياجات العامة. لا يستبدل اختيار نطاق صريحًا |
 | `BazaarRolePermissionSeeder` | الكل | صلاحيات البازار (يحدّث أسماءها) ومنحها (إضافية) |
+| `AdminPagePermissionSeeder` | الكل (يستدعيه `RolePermissionSeeder`) | `settings.manage` و`reference_data.manage` و`admin_reports.view`، تُمنح لـ `super_admin` فقط (إضافي) |
 | `EvaluationWorkflowPermissionSeeder` | الكل | صلاحيات التقييم والمتابعة ومنحها للأدوار الموجودة فقط (إضافية) |
 | `KpiPermissionSeeder` | الكل | إضافي (`firstOrCreate`) |
 | `ActivityEvaluationFormSeeder` | الكل | ثلاثة نماذج (شهري، بازار، إفطار)، مرة واحدة حسب (النوع، الاسم) |

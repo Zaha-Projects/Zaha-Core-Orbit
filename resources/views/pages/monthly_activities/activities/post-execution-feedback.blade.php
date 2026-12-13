@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('page_title', 'ملاحظات ما بعد التنفيذ')
+@section('title', 'ملاحظات ما بعد التنفيذ')
 @section('page_breadcrumb', 'ملاحظات ما بعد التنفيذ')
 
 @section('content')

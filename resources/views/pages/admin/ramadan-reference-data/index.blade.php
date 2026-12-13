@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('page_title', 'البيانات المرجعية للإفطارات')
+@section('title', 'البيانات المرجعية للإفطارات')
 @section('content')
 @php
 $titles = [
