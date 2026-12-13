@@ -335,4 +335,22 @@ class EventSubjectEvaluationTest extends TestCase
             'departments' => $departments,
         ], $extra);
     }
+
+    public function test_movement_tab_shows_the_movement_indicators_only_with_movement_reports_view(): void
+    {
+        $this->seed(\Database\Seeders\MovementPermissionSeeder::class);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $viewer = User::factory()->create(['status' => 'active']);
+        $viewer->givePermissionTo('evaluation.view_all');
+        $this->actingAs($viewer)->get(route('evaluations.dashboard.subject', 'bazaar'))->assertOk()->assertDontSee(route('evaluations.dashboard.movement'), false);
+        $this->actingAs($viewer)->get(route('evaluations.dashboard.movement'))->assertForbidden();
+
+        $viewer->givePermissionTo('movement.reports.view');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $viewer = $viewer->fresh();
+        $this->actingAs($viewer)->get(route('evaluations.dashboard.subject', 'bazaar'))->assertSee(route('evaluations.dashboard.movement'), false);
+        $this->actingAs($viewer)->get(route('evaluations.dashboard.movement', ['date_from' => '2030-01-01', 'date_to' => '2030-01-31']))
+            ->assertOk()->assertSee(__('movement.reports.kpi.k1.name'))->assertSee('data-movement-indicator="k10"', false);
+        $this->actingAs($viewer)->get(route('evaluations.dashboard.movement', ['date_from' => '2030-01-01', 'date_to' => '2031-06-01']))->assertSessionHasErrors('date_to');
+    }
 }

@@ -6,5 +6,8 @@
         @foreach (['bazaar' => 'fa-store', 'ramadan_iftar' => 'fa-moon'] as $tabModule => $icon)
             <li class="nav-item"><a class="btn btn-sm {{ $activeModule === $tabModule ? 'btn-primary' : 'btn-outline-primary' }}" @if($activeModule === $tabModule) aria-current="page" @endif href="{{ route('evaluations.dashboard.subject', $tabModule) }}"><i class="fas {{ $icon }} me-1" aria-hidden="true"></i>{{ __('evaluation.reports.tabs.'.$tabModule) }}</a></li>
         @endforeach
+        @can('movement.reports.view')
+            <li class="nav-item"><a class="btn btn-sm {{ $activeModule === 'movement' ? 'btn-primary' : 'btn-outline-primary' }}" @if($activeModule === 'movement') aria-current="page" @endif href="{{ route('evaluations.dashboard.movement') }}"><i class="fas fa-bus me-1" aria-hidden="true"></i>{{ __('evaluation.reports.tabs.movement') }}</a></li>
+        @endcan
     </ul>
 </nav>

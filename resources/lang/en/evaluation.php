@@ -62,8 +62,9 @@ return [
     ],
     'reports' => [
         'tabs_label' => 'Evaluation modules',
-        'tabs' => ['monthly_activity' => 'Monthly plans', 'bazaar' => 'Bazaars', 'ramadan_iftar' => 'Ramadan iftars'],
-        'title' => ['bazaar' => 'Bazaar evaluation', 'ramadan_iftar' => 'Ramadan iftar evaluation'],
+        'tabs' => ['monthly_activity' => 'Monthly plans', 'bazaar' => 'Bazaars', 'ramadan_iftar' => 'Ramadan iftars', 'movement' => 'Movement'],
+        'title' => ['bazaar' => 'Bazaar evaluation', 'ramadan_iftar' => 'Ramadan iftar evaluation', 'movement' => 'Movement performance indicators'],
+        'movement' => ['note' => 'Indicators derived automatically from Movement data, with no manual input, organisation-wide (trips belong to no branch). "—" means no data in the range.', 'details' => 'Details in the Movement reports'],
         'export' => 'Export CSV',
         'filters' => 'Report filters',
         'all_branches' => 'All branches',

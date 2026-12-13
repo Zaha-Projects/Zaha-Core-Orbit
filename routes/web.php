@@ -136,6 +136,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/evaluations', [FollowupWorkspaceController::class, 'evaluations'])->middleware('permission:followup.evaluations.view')->name('evaluations.index');
     });
     Route::get('/dashboard/evaluation-workflow', EvaluationDashboardController::class)->middleware('permission:evaluation.view_branch|evaluation.view_all')->name('evaluations.dashboard');
+    Route::get('/dashboard/evaluation-workflow/movement', \App\Modules\Evaluation\Http\Controllers\MovementIndicatorsController::class)->middleware(['permission:evaluation.view_branch|evaluation.view_all', 'permission:movement.reports.view'])->name('evaluations.dashboard.movement');
     Route::get('/dashboard/evaluation-workflow/{module}', [SubjectEvaluationReportController::class, 'show'])->where('module', 'bazaar|ramadan_iftar')->middleware('permission:evaluation.view_branch|evaluation.view_all')->name('evaluations.dashboard.subject');
     Route::get('/dashboard/evaluation-workflow/{module}/export', [SubjectEvaluationReportController::class, 'export'])->where('module', 'bazaar|ramadan_iftar')->middleware('permission:evaluation.view_branch|evaluation.view_all')->name('evaluations.dashboard.subject.export');
     Route::get('/dashboard/evaluations', [ActivityEvaluationsController::class, 'index'])->middleware('permission:evaluation.view_branch|evaluation.view_all')->name('evaluations.index');
