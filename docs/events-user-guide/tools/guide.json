@@ -4,6 +4,6 @@
   "title": "دليل مستخدم البازارات والإفطارات الرمضانية",
   "chapters": [
     "index.md", "01-bazaars-relations.md", "02-bazaars-review.md", "03-iftars-planning.md", "04-iftars-approval.md",
-    "05-iftars-execution-monitoring.md", "06-admin.md", "workflows.md", "notifications.md", "faq.md"
+    "05-iftars-execution-monitoring.md", "06-admin.md", "07-evaluation-reports.md", "workflows.md", "notifications.md", "faq.md"
   ]
 }

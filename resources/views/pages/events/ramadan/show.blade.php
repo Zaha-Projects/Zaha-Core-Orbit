@@ -10,8 +10,9 @@ $stages = [
     ['approval', $ramadanIftar->status === 'approved'],
     ['execution', $ramadanIftar->execution_status === 'completed'],
     ['monitoring', $monitoringApproved],
-    ['closure', $ramadanIftar->closed_at !== null],
 ];
+if ($evaluationRequired) $stages[] = ['evaluation', $evaluation !== null];
+$stages[] = ['closure', $ramadanIftar->closed_at !== null];
 @endphp
 <div class="container py-4">
     <nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="{{ route('events.ramadan.iftars.index') }}">{{ __('ramadan_iftars.navigation.title') }}</a></li><li class="breadcrumb-item active" aria-current="page">{{ __('ramadan_iftars.navigation.workspace',['id'=>$ramadanIftar->id]) }}</li></ol></nav>
@@ -43,6 +44,25 @@ $stages = [
     <div class="card shadow-sm mb-4"><div class="card-body"><div class="row g-2 text-center">
         @foreach($stages as [$stage,$complete])<div class="col-6 col-md"><div class="border rounded p-3 h-100 {{ $complete ? 'bg-success-subtle border-success' : 'bg-light' }}"><i class="fas {{ $complete ? 'fa-circle-check text-success' : 'fa-clock text-muted' }} mb-2" aria-hidden="true"></i><div class="fw-semibold">{{ __('ramadan_iftars.lifecycle.'.$stage) }}</div><small class="text-muted">{{ __('ramadan_iftars.lifecycle.'.($complete ? 'complete' : 'pending')) }}</small></div></div>@endforeach
     </div></div></div>
+
+    @if($monitoringApproved || $evaluation)
+    <div class="card shadow-sm mb-4" data-iftar-evaluation><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="h6 mb-1">{{ __('evaluation.subjects.evaluate') }}</h2>
+            @if($evaluation)
+                <span class="fs-5 fw-bold text-primary">{{ rtrim(rtrim(number_format($evaluation->normalized_score, 2), '0'), '.') }}/10</span>
+                <span class="text-muted small">· {{ __('evaluation.subjects.computed.meals_fulfilment_percent') }}: {{ $evaluation->meals_fulfilment_percent ?? '—' }}%</span>
+            @else
+                <span class="text-muted small">{{ __('evaluation.subjects.awaiting') }}@if($evaluationRequired) — {{ __('ramadan_iftars.closure.errors.evaluated') }}@endif</span>
+            @endif
+        </div>
+        @if($evaluation)
+            @can('view', $evaluation)<a class="btn btn-outline-primary" href="{{ route('evaluations.show', $evaluation) }}">{{ __('evaluation.subjects.view_evaluation') }}</a>@endcan
+        @elseif($canEvaluate)
+            <a class="btn btn-primary" href="{{ route('evaluations.subjects.create', ['ramadan_iftar', $ramadanIftar->id]) }}"><i class="fas fa-star me-1" aria-hidden="true"></i>{{ __('evaluation.subjects.evaluate') }}</a>
+        @endif
+    </div></div>
+    @endif
 
     <div class="card shadow-sm mb-4"><div class="card-header fw-semibold">{{ __('ramadan_iftars.change_requests.version_history') }}</div><div class="list-group list-group-flush">
         @foreach($versionHistory as $version)<a class="list-group-item list-group-item-action d-flex flex-wrap justify-content-between align-items-center gap-2 {{ $version->id === $ramadanIftar->id ? 'active' : '' }}" href="{{ route('events.ramadan.iftars.show',$version) }}"><span>{{ __('ramadan_iftars.change_requests.version',['number'=>$version->version_number]) }} · {{ __('ramadan_iftars.statuses.planning.'.$version->status) }}</span><span class="badge {{ $version->id === $latestVersion->id ? 'bg-success' : 'bg-secondary' }}">{{ __('ramadan_iftars.change_requests.'.($version->id === $latestVersion->id ? 'current' : 'historical')) }}</span></a>@endforeach

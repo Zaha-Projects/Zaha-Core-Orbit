@@ -27,6 +27,28 @@ const IF = '/dashboard/events/ramadan/iftars';
 const side = (p, text) => p.locator('.side-item a', { hasText: text }).first();
 const card = (p, text) => p.locator('.card', { hasText: text }).last();
 const btn = (p, text) => p.locator('button, a.btn', { hasText: text }).first();
+const EV = '/dashboard/evaluations/subjects';
+
+/** Fills the post-execution evaluation form (questions, satisfaction, attendance, conformity, departments). */
+async function fillEvaluation(p) {
+  for (const input of await p.locator('[data-score-input]').all()) await input.fill('8');
+  for (const input of await p.locator('input[name^="satisfaction["][name$="[percent]"]:not([disabled])').all()) await input.fill('85');
+  const total = p.locator('input[name="attendance[total]"]');
+  if (await total.count()) {
+    if (!(await total.inputValue())) await total.fill('40');
+    await p.fill('input[name="attendance[suitable]"]', String(Math.floor(Number(await total.inputValue()) * 0.8)));
+  }
+  for (const select of await p.locator('select[name^="conformity["]').all()) await select.selectOption({ index: 1 });
+  for (const select of await p.locator('select[name^="departments["]').all()) if (!(await select.inputValue())) await select.selectOption({ index: 1 });
+}
+
+/** The followup officer evaluates a subject without screenshots (prerequisite of a closure case). */
+async function evaluateSilently(as, submit, type, id) {
+  const f = await as('followup');
+  await f.goto(`${EV}/${type}/${id}/create`);
+  await fillEvaluation(f);
+  await submit(f, f.locator('form[data-evaluation-form] button[type=submit]'));
+}
 
 export const CASES = {
   // ------------------------------------------------------------------ chapter 1: bazaars, relations officer
@@ -109,22 +131,48 @@ export const CASES = {
     async run({ as, shot, submit }) {
       const p = await as('followup');
       await p.goto(`${BZ}/${B.post}`);
-      const box = card(p, 'متابعة ومطابقة');
+      const box = p.locator('[data-bazaar-verification]');
+      await box.locator('select[name="monitoring_method_id"]').selectOption({ index: 1 });
+      const results = box.locator('select[name$="[match_status]"]');
+      const notes = box.locator('input[name^="tables["][name$="[note]"]');
+      const n = await results.count();
+      for (let i = 0; i < n; i++) await results.nth(i).selectOption('matched');
+      await results.nth(n - 1).selectOption('mismatched');
+      await notes.nth(n - 1).fill('المادة المعروضة تختلف عن الخطة؛ أكد مسؤول العلاقات التغيير.');
+      await shot(p, 'tables', { clip: box, marks: [{ target: box.locator('select[name="monitoring_method_id"]') }, { target: results.first() }, { target: notes.nth(n - 1) }] });
       await box.locator('textarea[name="verification_note"]').fill('طابقت الطاولات المنفذة مع كشف الحجز.');
-      await shot(p, 'tables', { full: true, marks: [{ target: p.getByText('الفعلي:').first() }, { target: box }] });
       await shot(p, 'verify', { clip: box, marks: [{ target: box.locator('textarea') }, { target: box.locator('button[value="verify"]') }, { target: box.locator('button[value="return"]') }] });
       await submit(p, box.locator('button[value="verify"]'));
-      await shot(p, 'verified', { marks: [{ target: p.locator('.alert-success').first() }, { target: p.getByText('الحالة:').first() }] });
+      await shot(p, 'verified', { full: true, marks: [{ target: p.locator('.alert-success').first() }, { target: p.locator('[data-bazaar-verification-result]') }, { target: p.locator('[data-bazaar-evaluation]') }] });
+    },
+  },
+  'UC-21': {
+    async run({ as, shot, submit, navigating }) {
+      const p = await as('followup');
+      await p.goto(`${BZ}/${B.verified}`);
+      const entry = p.locator('[data-bazaar-evaluation]');
+      await shot(p, 'entry', { marks: [{ target: entry.locator('a.btn') }] });
+      await navigating(p, () => entry.locator('a.btn').click());
+      await fillEvaluation(p);
+      await shot(p, 'questions', { clip: p.locator('.evaluation-questions'), marks: [{ target: p.locator('[data-score-input]').first() }] });
+      const computed = p.locator('[data-post-execution="computed"]');
+      await shot(p, 'computed', { clip: computed, marks: [{ target: computed.locator('.fw-bold').nth(0) }, { target: computed.locator('.fw-bold').nth(1) }] });
+      const satisfaction = p.locator('[data-post-execution="satisfaction"]');
+      await shot(p, 'satisfaction', { clip: satisfaction, marks: [{ target: satisfaction.locator('input[name$="[percent]"]').first() }, { target: satisfaction.locator('[data-satisfaction-na]').first() }] });
+      await shot(p, 'conformity-departments', { clip: p.locator('[data-post-execution="departments"]'), marks: [{ target: p.locator('select[name^="departments["]').first() }] });
+      await submit(p, p.locator('form[data-evaluation-form] button[type=submit]'));
+      await shot(p, 'result', { full: true, marks: [{ target: p.locator('.display-5').first() }, { target: p.locator('[data-post-execution-summary]') }] });
     },
   },
   'UC-08': {
     async run({ as, shot, submit }) {
+      await evaluateSilently(as, submit, 'bazaar', B.verified);
       const p = await as('supervisor');
       await p.goto(`${BZ}/${B.verified}`);
-      const box = card(p, 'الاعتماد النهائي');
-      await shot(p, 'close', { marks: [{ target: box.locator('button') }] });
+      const box = p.locator('[data-bazaar-closure]');
+      await shot(p, 'close', { full: true, marks: [{ target: p.locator('[data-bazaar-evaluation]') }, { target: box.locator('button') }] });
       await submit(p, box.locator('button'));
-      await shot(p, 'closed', { marks: [{ target: p.locator('.alert-success').first() }, { target: p.getByText('الحالة:').first() }] });
+      await shot(p, 'closed', { marks: [{ target: p.locator('.alert-success').first() }, { target: p.getByText('الحالة:').first() }, { target: p.locator('[data-bazaar-log]') }] });
     },
   },
 
@@ -145,7 +193,7 @@ export const CASES = {
     async run({ as, shot }) {
       const p = await as('relations');
       await p.goto(IF);
-      await shot(p, 'list', { marks: [{ target: side(p, 'الإفطارات الرمضانية') }, { target: p.locator('a.btn', { hasText: 'إضافة' }).first() }, { target: p.locator('form').first() }] });
+      await shot(p, 'list', { marks: [{ target: side(p, 'الإفطارات الرمضانية') }, { target: p.locator('a.btn', { hasText: 'إنشاء إفطار رمضاني' }).first() }, { target: p.locator('form[method="GET"]').first() }] });
       await p.goto(`${IF}/calendar`);
       await shot(p, 'calendar', {});
     },
@@ -163,8 +211,7 @@ export const CASES = {
       await p.goto(`${IF}/${I.draft}`);
       await shot(p, 'workspace', { full: true, marks: [{ target: p.getByText('التخطيط').first() }, { target: p.locator('form[action$="/submit"] button').first() }] });
       await submit(p, p.locator('form[action$="/submit"] button').first());
-      // Current behaviour: after sending, the app opens the dashboard instead of the iftar (documented in the chapter).
-      await shot(p, 'after-submit', { marks: [{ target: p.locator('a', { hasText: 'DEMO-RAMADAN-01' }).first() }] });
+      await shot(p, 'after-submit', { marks: [{ target: p.locator('.alert-success').first() }] });
     },
   },
 
@@ -259,12 +306,28 @@ export const CASES = {
       await shot(p, 'approved', { marks: [{ target: p.getByText('لا توجد تقارير متابعة').first() }] });
     },
   },
+  'UC-22': {
+    async run({ as, shot, submit, navigating }) {
+      const p = await as('followup');
+      await p.goto(`${IF}/${I.monitorApproved}`);
+      const entry = p.locator('[data-iftar-evaluation]');
+      await shot(p, 'entry', { marks: [{ target: p.locator('.border.rounded', { hasText: 'التقييم' }).first() }, { target: entry.locator('a.btn') }] });
+      await navigating(p, () => entry.locator('a.btn').click());
+      await fillEvaluation(p);
+      const computed = p.locator('[data-post-execution="computed"]');
+      await shot(p, 'computed', { clip: computed, marks: [{ target: computed.locator('.fw-bold').first() }] });
+      await shot(p, 'attendance', { clip: p.locator('[data-post-execution="attendance"]'), marks: [{ target: 'input[name="attendance[total]"]' }, { target: 'input[name="attendance[suitable]"]' }] });
+      await submit(p, p.locator('form[data-evaluation-form] button[type=submit]'));
+      await shot(p, 'result', { full: true, marks: [{ target: p.locator('.display-5').first() }, { target: p.locator('[data-post-execution-summary]') }] });
+    },
+  },
   'UC-19': {
     async run({ as, shot, submit, settle }) {
+      await evaluateSilently(as, submit, 'ramadan_iftar', I.monitorApproved);
       const p = await as('supervisor');
       await p.goto(`${IF}/${I.monitorApproved}`);
       const open = p.locator('button[data-bs-target="#closeRamadanIftarModal"]');
-      await shot(p, 'workspace', { marks: [{ target: open }] });
+      await shot(p, 'workspace', { marks: [{ target: p.locator('[data-iftar-evaluation]') }, { target: open }] });
       await open.click();
       const modal = p.locator('#closeRamadanIftarModal.show');
       await modal.waitFor();
@@ -273,6 +336,14 @@ export const CASES = {
       await shot(p, 'modal', { marks: [{ target: confirm }] });
       await submit(p, confirm);
       await shot(p, 'closed', { marks: [{ target: p.locator('.alert').first() }] });
+    },
+  },
+  'UC-23': {
+    async run({ as, shot, submit }) {
+      await evaluateSilently(as, submit, 'bazaar', B.verified);
+      const p = await as('admin');
+      await p.goto('/dashboard/evaluation-workflow/bazaar');
+      await shot(p, 'report', { full: true, marks: [{ target: p.locator('[data-module-tabs]') }, { target: p.locator('form[method="GET"]').first() }, { target: p.locator('[data-report-stats]') }, { target: p.locator('a', { hasText: 'تصدير CSV' }) }] });
     },
   },
 

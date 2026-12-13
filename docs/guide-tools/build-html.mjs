@@ -32,6 +32,7 @@ function rewriteHref(href, from) {
   if (/^(https?:|mailto:)/.test(href)) return href;
   const [file, hash] = href.split('#');
   if (file === META.html) return '#chapter-index';
+  if (file && file.startsWith('../')) return otherGuideHref(file, hash, href, from);
   if (file && !CHAPTERS.includes(file)) {
     problems.push(`${from}: link to unknown file ${href}`);
     return href;
@@ -40,6 +41,22 @@ function rewriteHref(href, from) {
   if (!anchors.has(target)) problems.push(`${from}: link to missing anchor ${href}`);
   return '#' + target;
 }
+// A chapter of another guide ("../events-user-guide/02-bazaars-review.md#uc-21") → that guide's combined page
+// ("../events-user-guide/events-user-guide.html#uc-21"). The chapter must be listed in that guide and declare the anchor.
+function otherGuideHref(file, hash, href, from) {
+  const dir = path.dirname(file);
+  const metaFile = path.join(GUIDE, dir, 'tools', 'guide.json');
+  const chapter = path.join(GUIDE, file);
+  if (!fs.existsSync(metaFile) || !fs.existsSync(chapter)) {
+    problems.push(`${from}: link to unknown file ${href}`);
+    return href;
+  }
+  const other = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+  if (!other.chapters.includes(path.basename(file))) problems.push(`${from}: ${href} is not a chapter of ${dir}`);
+  if (hash && !fs.readFileSync(chapter, 'utf8').includes(`<a id="${hash}"></a>`)) problems.push(`${from}: link to missing anchor ${href}`);
+  return `${dir}/${other.html}#${hash || fileId(path.basename(file))}`;
+}
+
 let imageCount = 0;
 let imageBytes = 0;
 function inlineImage(src, from) {

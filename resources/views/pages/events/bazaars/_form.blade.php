@@ -132,6 +132,6 @@ $invitationType = old('invitation_type', $existing?->invitation_type ?? 'public'
 </div>
 <template id="bazaar-table-template">@include('pages.events.bazaars._table_card',['i'=>'__INDEX__','table'=>[]])</template>
 @push('styles')<link rel="stylesheet" href="{{ \App\Support\AssetVersion::url('assets/css/bazaar-form.css') }}">@endpush
-@push('scripts')<script src="{{ \App\Support\AssetVersion::url('assets/js/bazaar-form.js') }}" defer></script>@endpush
+@push('scripts')<script src="{{ \App\Support\AssetVersion::url('assets/js/organization-picker.js') }}" defer></script><script src="{{ \App\Support\AssetVersion::url('assets/js/bazaar-form.js') }}" defer></script>@endpush
 
 @push('scripts')<script src="{{ \App\Support\AssetVersion::url('assets/js/event-planning-actions.js') }}" defer></script>@endpush

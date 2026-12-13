@@ -11,6 +11,7 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\EvaluationForm;
 use App\Modules\Evaluation\Services\PostExecutionEvaluationService;
+use App\Modules\Events\Models\EventSubjectTypes;
 use App\Modules\Events\Models\MonthlyActivity;
 use App\Services\ActivityEvaluationService;
 use Illuminate\Http\Request;
@@ -45,11 +46,13 @@ class ActivityEvaluationsController extends Controller
     public function create(MonthlyActivity $monthlyActivity)
     {
         $this->authorize('submit', $monthlyActivity);
-        $form = EvaluationForm::query()->where('is_active', true)->with(['questions' => fn ($q) => $q->where('is_active', true)])->firstOrFail();
+        $form = EvaluationForm::activeFor(EventSubjectTypes::MONTHLY_ACTIVITY) ?? abort(404);
         $postExecution = app(PostExecutionEvaluationService::class);
 
         return view('pages.evaluation.create', [
-            'monthlyActivity' => $monthlyActivity,
+            'subject' => $monthlyActivity,
+            'storeUrl' => route('evaluations.store', $monthlyActivity),
+            'backUrl' => route('followup.awaiting-evaluation'),
             'form' => $form,
             'postExecution' => $postExecution,
             'postExecutionDefaults' => $postExecution->defaults($monthlyActivity),
@@ -59,7 +62,7 @@ class ActivityEvaluationsController extends Controller
     public function store(SubmitActivityEvaluationRequest $request, MonthlyActivity $monthlyActivity, ActivityEvaluationService $service)
     {
         $validated = $request->validated();
-        $form = EvaluationForm::query()->where('is_active', true)->findOrFail((int) $validated['evaluation_form_id']);
+        $form = EvaluationForm::query()->forSubjectType(EventSubjectTypes::MONTHLY_ACTIVITY)->where('is_active', true)->findOrFail((int) $validated['evaluation_form_id']);
         $postExecution = app(PostExecutionEvaluationService::class)->normalize($validated);
         $evaluation = $service->submit($monthlyActivity, $form, $request->user(), $validated['answers'], $validated['notes'] ?? null, $postExecution);
         return redirect()->route('evaluations.show', $evaluation)->with('success', __('evaluation.messages.submitted'));
@@ -68,6 +71,12 @@ class ActivityEvaluationsController extends Controller
     public function show(ActivityEvaluation $activityEvaluation)
     {
         $this->authorize('view', $activityEvaluation);
+        if (($activityEvaluation->subject_type ?: EventSubjectTypes::MONTHLY_ACTIVITY) !== EventSubjectTypes::MONTHLY_ACTIVITY) {
+            return view('pages.evaluation.subject-show', [
+                'evaluation' => $activityEvaluation->load(['branch', 'form', 'answers', 'evaluator']),
+                'postExecutionSummary' => app(PostExecutionEvaluationService::class)->summary($activityEvaluation),
+            ]);
+        }
         return view('pages.evaluation.show', [
             'evaluation' => $activityEvaluation->load(['activity.branch', 'form', 'answers', 'evaluator', 'activity.postExecutionVerifications.verifier']),
             'postExecutionSummary' => app(PostExecutionEvaluationService::class)->summary($activityEvaluation),

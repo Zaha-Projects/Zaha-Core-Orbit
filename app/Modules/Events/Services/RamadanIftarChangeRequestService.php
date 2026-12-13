@@ -4,6 +4,7 @@ namespace App\Modules\Events\Services;
 
 use App\Models\User;
 use App\Models\WorkflowActionLog;
+use App\Services\NotificationService;
 use App\Modules\Events\Models\EventSubjectTypes;
 use App\Modules\Events\Models\RamadanIftar;
 use App\Modules\Events\Models\RamadanIftarChangeRequest;
@@ -46,6 +47,7 @@ class RamadanIftarChangeRequestService
             $instance = $this->workflows->forModel(RamadanIftarChangeRequest::WORKFLOW_MODULE, $request);
             if (! $instance) $this->invalid('workflow', 'workflow_missing');
             $this->audit($source, $actor, 'change_request_created', $request);
+            $this->notifyReviewers($instance->fresh(), $source, $request);
 
             return $request->fresh('workflowInstance.currentStep.role');
         });
@@ -71,10 +73,14 @@ class RamadanIftarChangeRequestService
             if ($instance->status === DynamicWorkflowService::DECISION_REJECTED) {
                 $request->update(['status' => RamadanIftarChangeRequest::STATUS_REJECTED, 'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_comment' => $comment]);
                 $this->audit($source, $actor, 'change_request_rejected', $request, $comment);
+                $this->notifyRequester($source, $request, 'rejected', $comment, route('events.ramadan.iftars.show', $source));
             } elseif ($instance->status === DynamicWorkflowService::DECISION_APPROVED) {
                 $revision = $this->copyPlanning($source, $actor);
                 $request->update(['status' => RamadanIftarChangeRequest::STATUS_APPROVED, 'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_comment' => $comment, 'created_version_id' => $revision->id]);
                 $this->audit($source, $actor, 'change_request_approved', $request, $comment, $revision->id);
+                $this->notifyRequester($source, $request, 'approved', $comment, route('events.ramadan.iftars.show', $revision));
+            } else {
+                $this->notifyReviewers($instance, $source, $request);
             }
 
             return $request->fresh(['createdVersion', 'workflowInstance.currentStep.role']);
@@ -135,6 +141,21 @@ class RamadanIftarChangeRequestService
     {
         if (! $actor->hasRole('super_admin') && (! $actor->can('ramadan_iftars.change_request.review') || (! $actor->can('branches.view.all') && ! $actor->hasAccessToScopedBranch((int) $source->branch_id)))) throw new AuthorizationException();
         if (! $actor->hasRole('super_admin') && $request->requested_by === $actor->id) throw new AuthorizationException(__('ramadan_iftars.change_requests.errors.self_review'));
+    }
+
+    /** Users who can decide the current step (branch-scoped by the workflow service). */
+    private function notifyReviewers($instance, RamadanIftar $source, RamadanIftarChangeRequest $request): void
+    {
+        if (! $instance || ! in_array($instance->status, ['pending', 'in_progress'], true)) return;
+        $reviewers = $this->workflows->eligibleUsersForStep($instance)->reject(fn (User $user) => (int) $user->id === (int) $request->requested_by);
+        app(NotificationService::class)->notifyUsers($reviewers, 'ramadan_change_request_pending', __('ramadan_iftars.change_requests.notifications.pending_title'), __('ramadan_iftars.change_requests.notifications.pending_message', ['title' => $source->title]), route('events.ramadan.change-requests.reviews.show', $request), ['ramadan_iftar_id' => $source->id, 'change_request_id' => $request->id]);
+    }
+
+    private function notifyRequester(RamadanIftar $source, RamadanIftarChangeRequest $request, string $decision, ?string $comment, string $url): void
+    {
+        $requester = User::query()->find($request->requested_by);
+        if (! $requester) return;
+        app(NotificationService::class)->notifyUsers(collect([$requester]), 'ramadan_change_request_'.$decision, __('ramadan_iftars.change_requests.notifications.'.$decision.'_title'), __('ramadan_iftars.change_requests.notifications.'.$decision.'_message', ['title' => $source->title, 'comment' => $comment ?: '—']), $url, ['ramadan_iftar_id' => $source->id, 'change_request_id' => $request->id]);
     }
 
     private function invalid(string $field, string $key): void { throw ValidationException::withMessages([$field => __('ramadan_iftars.change_requests.errors.'.$key)]); }

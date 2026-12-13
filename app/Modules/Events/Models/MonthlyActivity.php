@@ -13,12 +13,14 @@ use App\Modules\Events\Models\PostExecutionVerification;
 use App\Models\User;
 use App\Models\WorkflowInstance;
 use App\Models\WorkshopsRequest;
+use App\Modules\Evaluation\Contracts\EvaluableSubject;
+use Carbon\CarbonInterface;
 use App\Modules\Events\Support\EventAggregateIdentity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class MonthlyActivity extends Model
+class MonthlyActivity extends Model implements EvaluableSubject
 {
     use HasFactory, SoftDeletes;
 
@@ -669,6 +671,70 @@ class MonthlyActivity extends Model
     protected static function newFactory()
     {
         return \Database\Factories\MonthlyActivityFactory::new();
+    }
+
+    public function evaluationSubjectType(): string
+    {
+        return EventSubjectTypes::MONTHLY_ACTIVITY;
+    }
+
+    public function evaluationSubjectId(): int
+    {
+        return (int) $this->getKey();
+    }
+
+    public function evaluationBranchId(): int
+    {
+        return (int) $this->branch_id;
+    }
+
+    public function evaluationTitle(): string
+    {
+        return (string) $this->title;
+    }
+
+    public function evaluationDate(): ?CarbonInterface
+    {
+        return $this->actual_date ?? $this->proposed_date;
+    }
+
+    public function evaluationSubjectUrl(): string
+    {
+        return route('role.relations.activities.show', $this);
+    }
+
+    public function isReadyForEvaluation(): bool
+    {
+        return ! empty($this->post_execution_payload)
+            && ! in_array($this->status, ['cancelled', 'rejected'], true)
+            && ! $this->activityEvaluation()->exists();
+    }
+
+    public function requestedExecutionNeedCodes(): array
+    {
+        return array_keys($this->enabledExecutionNeeds());
+    }
+
+    public function evaluationAttendanceCount(): ?int
+    {
+        $total = $this->actual_attendance ?? data_get($this->post_execution_payload, 'actual_attendance') ?? data_get($this->post_execution_payload, 'attendance');
+
+        return is_numeric($total) ? (int) $total : null;
+    }
+
+    public function evaluationPlanned(): array
+    {
+        $outside = $this->location_type === 'outside_center';
+        $place = $outside ? $this->outside_place_name : $this->internal_location;
+        $location = ($outside ? 'خارج المركز' : 'داخل المركز').(filled($place) ? ' — '.$place : '');
+
+        $groups = $this->targetGroups()->get()
+            ->map(fn ($group) => filled($group->pivot->custom_text ?? null) ? $group->name.' ('.$group->pivot->custom_text.')' : $group->name)
+            ->filter()->values()->all();
+        if ($groups === [] && $this->targetGroup) $groups[] = $this->targetGroup->name;
+        if ($groups === [] && filled($this->target_group)) $groups[] = (string) $this->target_group;
+
+        return ['location' => $location, 'target_group' => $groups === [] ? '—' : implode('، ', $groups)];
     }
 
     public function activityEvaluation()

@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\ActivityEvaluation;
 use App\Models\AuditLog;
 use App\Models\EvaluationForm;
+use App\Modules\Evaluation\Services\EvaluationScoring;
 use App\Modules\Evaluation\Services\PostExecutionEvaluationService;
+use App\Modules\Events\Models\EventSubjectTypes;
 use App\Modules\Events\Models\MonthlyActivity;
 use App\Modules\Events\Models\PostExecutionVerification;
 use App\Models\User;
@@ -65,32 +67,10 @@ class ActivityEvaluationService
                 throw ValidationException::withMessages(['activity' => __('evaluation.validation.duplicate')]);
             }
 
-            $questions = $form->questions()->where('is_active', true)->get();
-            $weightedPoints = 0.0;
-            $weightTotal = 0.0;
-            foreach ($questions as $question) {
-                $answer = $answers[$question->id] ?? null;
-                if ($question->is_required && ! isset($answer['score'])) {
-                    throw ValidationException::withMessages(["answers.{$question->id}.score" => __('evaluation.validation.required_answer')]);
-                }
-                if (! isset($answer['score'])) continue;
-                $score = (float) $answer['score'];
-                if ($score < (float) $question->minimum_score || $score > (float) $question->maximum_score) {
-                    throw ValidationException::withMessages(["answers.{$question->id}.score" => __('evaluation.validation.score_range')]);
-                }
-                $normalized = (($score - (float) $question->minimum_score) / max(0.01, (float) $question->maximum_score - (float) $question->minimum_score)) * 9 + 1;
-                $weightedPoints += $normalized * (float) $question->weight;
-                $weightTotal += (float) $question->weight;
-            }
-            if ($weightTotal <= 0) throw ValidationException::withMessages(['form' => __('evaluation.validation.configuration')]);
-
-            $evaluation = ActivityEvaluation::create(['monthly_activity_id' => $activity->id, 'evaluation_form_id' => $form->id, 'branch_id' => $activity->branch_id, 'evaluated_by' => $user->id, 'weighted_points' => $weightedPoints, 'weight_total' => $weightTotal, 'normalized_score' => round($weightedPoints / $weightTotal, 2), 'visibility' => EvaluationVisibility::BRANCH_ONLY, 'notes' => $notes, 'submitted_at' => now()]);
-            foreach ($questions as $question) {
-                if (! isset($answers[$question->id]['score'])) continue;
-                $score = (float) $answers[$question->id]['score'];
-                $normalized = (($score - (float) $question->minimum_score) / max(0.01, (float) $question->maximum_score - (float) $question->minimum_score)) * 9 + 1;
-                $evaluation->answers()->create(['evaluation_question_id' => $question->id, 'question_ar' => $question->question_ar ?: $question->question, 'question_en' => $question->question_en ?: $question->question, 'minimum_score' => $question->minimum_score, 'maximum_score' => $question->maximum_score, 'weight' => $question->weight, 'score' => $score, 'weighted_score' => $normalized * (float) $question->weight, 'question_sort_order' => $question->sort_order, 'note' => $answers[$question->id]['note'] ?? null]);
-            }
+            $scoring = app(EvaluationScoring::class);
+            $scored = $scoring->score($form, $answers);
+            $evaluation = ActivityEvaluation::create(['subject_type' => EventSubjectTypes::MONTHLY_ACTIVITY, 'subject_id' => $activity->id, 'monthly_activity_id' => $activity->id, 'evaluation_form_id' => $form->id, 'branch_id' => $activity->branch_id, 'evaluated_by' => $user->id, 'weighted_points' => $scored['weighted_points'], 'weight_total' => $scored['weight_total'], 'normalized_score' => $scored['normalized_score'], 'visibility' => EvaluationVisibility::BRANCH_ONLY, 'notes' => $notes, 'submitted_at' => now()]);
+            $scoring->storeAnswers($evaluation, $scored);
             if ($postExecution !== null) {
                 app(PostExecutionEvaluationService::class)->persist($evaluation, $activity, $postExecution, $user);
             }

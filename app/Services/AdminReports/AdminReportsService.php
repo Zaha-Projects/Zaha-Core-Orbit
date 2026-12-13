@@ -269,7 +269,7 @@ class AdminReportsService
             'secured_count' => $securedCount,
             'not_secured_count' => $notSecuredCount,
             // Internal departments evaluation (post-execution evaluation), 0–100.
-            'avg_departments_percent' => ($avg = ActivityEvaluation::query()->whereNotNull('departments_percent')->avg('departments_percent')) !== null ? round((float) $avg, 2) : null,
+            'avg_departments_percent' => ($avg = ActivityEvaluation::query()->forSubjectType(\App\Modules\Events\Models\EventSubjectTypes::MONTHLY_ACTIVITY)->whereNotNull('departments_percent')->avg('departments_percent')) !== null ? round((float) $avg, 2) : null,
         ];
     }
 

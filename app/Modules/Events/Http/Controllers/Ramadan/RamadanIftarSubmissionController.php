@@ -17,7 +17,7 @@ class RamadanIftarSubmissionController extends Controller
 
         $submissions->submitAndNotify($ramadanIftar, $user);
 
-        return redirect()->route('dashboard')
+        return redirect()->route('events.ramadan.iftars.show', $ramadanIftar)
             ->with('success', __('ramadan_iftars.messages.submitted'));
     }
 }

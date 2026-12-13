@@ -15,8 +15,9 @@
             <p>{{ __('evaluation.form.subtitle') }}</p>
         </div>
         <div class="evaluation-activity-summary">
-            <strong>{{ $monthlyActivity->title }}</strong>
-            <span><i class="fas fa-building"></i> {{ $monthlyActivity->branch?->name ?: '—' }}</span>
+            <strong>{{ $subject->evaluationTitle() }}</strong>
+            @if ($subjectLabel ?? null)<span><i class="fas fa-tag"></i> {{ $subjectLabel }}</span>@endif
+            <span><i class="fas fa-building"></i> {{ $subject->branch?->name ?: '—' }}</span>
             <span><i class="fas fa-list-check"></i> {{ trans_choice('evaluation.form.questions_count', $form->questions->count(), ['count' => $form->questions->count()]) }}</span>
         </div>
     </header>
@@ -34,7 +35,7 @@
         <div class="alert alert-danger shadow-sm"><strong>{{ __('evaluation.validation.fix_errors') }}</strong><ul class="mb-0 mt-2">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
     @endif
 
-    <form method="POST" action="{{ route('evaluations.store', $monthlyActivity) }}" data-evaluation-form>
+    <form method="POST" action="{{ $storeUrl }}" data-evaluation-form>
         @csrf
         <input type="hidden" name="evaluation_form_id" value="{{ $form->id }}">
 
@@ -73,12 +74,14 @@
             @endforeach
         </div>
 
+        @includeWhen($computedIndicators ?? [], 'pages.evaluation._computed_indicators')
+
         @include('pages.evaluation._post_execution_fields')
 
         <section class="evaluation-notes-card mt-4"><div class="evaluation-notes-card__icon"><i class="fas fa-message" aria-hidden="true"></i></div><div class="flex-grow-1"><label class="form-label fw-bold" for="evaluation-notes">{{ __('evaluation.form.general_notes') }}</label><p class="small text-muted mb-2">{{ __('evaluation.form.general_notes_help') }}</p><textarea id="evaluation-notes" class="form-control" rows="4" name="notes" placeholder="{{ __('evaluation.form.general_notes_placeholder') }}">{{ old('notes') }}</textarea></div></section>
 
         <div class="evaluation-actions mt-4">
-            <a class="btn btn-light" href="{{ route('followup.awaiting-evaluation') }}"><i class="fas fa-arrow-right"></i> {{ __('app.common.back') }}</a>
+            <a class="btn btn-light" href="{{ $backUrl }}"><i class="fas fa-arrow-right"></i> {{ __('app.common.back') }}</a>
             <div class="evaluation-actions__status"><i class="fas fa-shield-alt" aria-hidden="true"></i><span>{{ __('evaluation.form.submit_help') }}</span></div>
             <button class="btn btn-primary btn-lg px-5" type="submit"><i class="fas fa-paper-plane"></i> {{ __('evaluation.form.submit') }}</button>
         </div>

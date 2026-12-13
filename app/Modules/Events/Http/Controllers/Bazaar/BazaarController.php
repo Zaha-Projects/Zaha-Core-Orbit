@@ -14,7 +14,13 @@ use App\Modules\Events\Models\SubjectExecutionNeed;
 use App\Modules\Events\Models\SubjectTargetGroup;
 use App\Modules\Events\Models\TargetGroup;
 use App\Modules\Events\Support\BazaarExecutionNeeds;
+use App\Models\WorkflowActionLog;
+use App\Modules\Evaluation\Services\SubjectEvaluationService;
+use App\Modules\Events\Models\MonitoringMethod;
+use App\Modules\Events\Models\PostExecutionVerification;
+use App\Modules\Events\Services\BazaarLifecycleService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -38,6 +44,7 @@ class BazaarController extends Controller
     public function calendar(Request $request)
     {
         $filters = $this->browseFilters($request);
+        $filters['all_months'] = false; // the calendar always shows one month
         $items = $this->browseQuery($request, $filters)
             ->with('branch')->orderBy('bazaar_date')->orderBy('starts_at')->get()
             ->map(fn (Bazaar $bazaar) => [
@@ -57,7 +64,23 @@ class BazaarController extends Controller
 
     public function create(Request $request) { return view('pages.events.bazaars.create', $this->options($request)); }
     public function edit(Request $request, Bazaar $bazaar) { $this->access($request, $bazaar); abort_unless($bazaar->isPlanningEditable(), 403); return view('pages.events.bazaars.edit', $this->options($request, $bazaar)); }
-    public function show(Request $request, Bazaar $bazaar) { $this->access($request, $bazaar); return view('pages.events.bazaars.show', ['bazaar' => $bazaar->load($this->relations())]); }
+    public function show(Request $request, Bazaar $bazaar)
+    {
+        $this->access($request, $bazaar);
+        $lifecycle = app(BazaarLifecycleService::class);
+        $evaluations = app(SubjectEvaluationService::class);
+
+        return view('pages.events.bazaars.show', [
+            'bazaar' => $bazaar->load($this->relations()),
+            'verificationRows' => $bazaar->status === Bazaar::STATUS_POST_EXECUTION ? $lifecycle->verificationRows($bazaar) : collect(),
+            'verificationReport' => $lifecycle->currentReport($bazaar),
+            'monitoringMethods' => MonitoringMethod::query()->active()->ordered()->get(),
+            'evaluation' => $bazaar->evaluation,
+            'canEvaluate' => $bazaar->isReadyForEvaluation() && $evaluations->canSubmit($request->user(), $bazaar) && $request->user()->can('evaluation.submit_branch'),
+            'evaluationRequired' => (bool) config('evaluation.subjects.bazaar.required_for_closure', true),
+            'actionLog' => WorkflowActionLog::query()->where('module', BazaarLifecycleService::MODULE)->where('entity_type', Bazaar::class)->where('entity_id', $bazaar->id)->with('performer:id,name')->latest('performed_at')->latest('id')->get(),
+        ]);
+    }
 
     public function store(StoreBazaarRequest $request)
     {
@@ -112,16 +135,16 @@ class BazaarController extends Controller
             $planning->withValidator($validator);
             $validator->validate();
             $locked->update(['status' => Bazaar::STATUS_SUBMITTED, 'submitted_at' => now()]);
+            app(BazaarLifecycleService::class)->submitted($locked, $request->user());
         });
     }
 
     public function decide(Request $request, Bazaar $bazaar)
     {
-        $this->access($request, $bazaar); abort_unless($bazaar->status === Bazaar::STATUS_SUBMITTED, 422);
+        $this->access($request, $bazaar);
         $data = $request->validate(['decision' => ['required', Rule::in(['approve', 'return', 'reject'])], 'note' => ['nullable', 'string', 'max:2000']]);
-        $status = ['approve' => Bazaar::STATUS_APPROVED, 'return' => Bazaar::STATUS_RETURNED, 'reject' => Bazaar::STATUS_REJECTED][$data['decision']];
-        $bazaar->update(['status' => $status, 'approved_by' => $request->user()->id, 'approved_at' => $data['decision'] === 'approve' ? now() : null, 'verification_note' => $data['note'] ?? null]);
-        return back()->with('success', 'تم حفظ قرار الاعتماد.');
+        app(BazaarLifecycleService::class)->decide($bazaar, $request->user(), $data['decision'], $data['note'] ?? null);
+        return redirect()->route('events.bazaars.show', $bazaar)->with('success', 'تم حفظ قرار الاعتماد.');
     }
 
     public function execution(Request $request, Bazaar $bazaar) { $this->access($request, $bazaar); abort_unless(in_array($bazaar->status, [Bazaar::STATUS_APPROVED, Bazaar::STATUS_EXECUTING], true), 403); return view('pages.events.bazaars.execution', ['bazaar' => $bazaar->load($this->relations())]); }
@@ -139,15 +162,17 @@ class BazaarController extends Controller
         DB::transaction(function () use ($data, $bazaar, $request) {
             foreach ($data['tables'] as $i => $row) {
                 $table = $bazaar->tables()->whereKey($row['id'])->lockForUpdate()->firstOrFail();
-                if ($row['was_booked'] && ! ($row['actual_renter_matches'] ?? true) && blank($row['renter_change_note'] ?? null)) abort(422, 'سبب تغيير المستأجر مطلوب للطاولة '.($i + 1));
-                if ($row['was_booked'] && ! ($row['material_matches'] ?? true) && blank($row['material_mismatch_note'] ?? null)) abort(422, 'سبب اختلاف المادة مطلوب للطاولة '.($i + 1));
+                if ($row['was_booked'] && ! ($row['actual_renter_matches'] ?? true) && blank($row['renter_change_note'] ?? null)) throw ValidationException::withMessages(["tables.$i.renter_change_note" => 'سبب تغيير المستأجر مطلوب للطاولة '.($i + 1)]);
+                if ($row['was_booked'] && ! ($row['material_matches'] ?? true) && blank($row['material_mismatch_note'] ?? null)) throw ValidationException::withMessages(["tables.$i.material_mismatch_note" => 'سبب اختلاف المادة مطلوب للطاولة '.($i + 1)]);
                 $table->update(Arr::only($row, ['was_booked', 'actual_renter_matches', 'actual_tenant_name', 'actual_tenant_phone', 'actual_community_organization_id', 'renter_change_note', 'actual_material_description', 'material_matches', 'material_mismatch_note', 'is_paid', 'amount_paid', 'payment_status', 'actual_notes']) + ['amount_due' => $table->currentDiscount?->status === 'approved' ? $table->currentDiscount->final_amount : $table->planned_rental_amount]);
                 if (! empty($row['discount_type'])) {
-                    abort_if(blank($row['discount_reason'] ?? null), 422, 'سبب الخصم مطلوب.');
+                    if (blank($row['discount_reason'] ?? null)) throw ValidationException::withMessages(["tables.$i.discount_reason" => 'سبب الخصم مطلوب للطاولة '.($i + 1)]);
                     $table->discounts()->create(['original_amount' => $table->planned_rental_amount, 'discount_type' => $row['discount_type'], 'discount_value' => $row['discount_value'], 'reason' => $row['discount_reason'], 'status' => 'pending', 'requested_by' => $request->user()->id, 'requested_at' => now()]);
+                    app(BazaarLifecycleService::class)->discountRequested($bazaar, $request->user(), $table);
                 }
             }
             $bazaar->update(['status' => ! empty($data['complete']) ? Bazaar::STATUS_POST_EXECUTION : Bazaar::STATUS_EXECUTING, 'execution_started_at' => $bazaar->execution_started_at ?? now(), 'post_execution_submitted_at' => ! empty($data['complete']) ? now() : null, 'actual_occupied_table_count' => $bazaar->tables()->where('was_booked', true)->count()]);
+            if (! empty($data['complete'])) app(BazaarLifecycleService::class)->executionCompleted($bazaar, $request->user());
         });
         return redirect()->route('events.bazaars.show', $bazaar)->with('success', 'تم حفظ بيانات التنفيذ.');
     }
@@ -166,19 +191,23 @@ class BazaarController extends Controller
 
     public function verify(Request $request, Bazaar $bazaar)
     {
-        $this->access($request, $bazaar); abort_unless($bazaar->status === Bazaar::STATUS_POST_EXECUTION, 422);
-        abort_if($bazaar->tables()->whereHas('currentDiscount', fn ($q) => $q->where('status', 'pending'))->exists(), 422, 'لا يمكن إكمال المتابعة قبل البت في الخصومات المعلقة.');
-        $data = $request->validate(['decision' => ['required', Rule::in(['verify', 'return'])], 'verification_note' => ['nullable', 'string', 'max:2000']]);
-        $status = $data['decision'] === 'verify' ? Bazaar::STATUS_VERIFIED : Bazaar::STATUS_EXECUTING;
-        $bazaar->update(['status' => $status, 'verified_by' => $request->user()->id, 'verified_at' => $data['decision'] === 'verify' ? now() : null, 'verification_note' => $data['verification_note'] ?? null]);
-        return back()->with('success', 'تم حفظ قرار المتابعة.');
+        $this->access($request, $bazaar);
+        $data = $request->validate([
+            'decision' => ['required', Rule::in(['verify', 'return'])],
+            'monitoring_method_id' => ['required', 'integer', 'exists:monitoring_methods,id'],
+            'verification_note' => ['nullable', 'string', 'max:2000'],
+            'tables' => ['required', 'array'],
+            'tables.*.match_status' => ['required', Rule::in(PostExecutionVerification::matchStatuses())],
+            'tables.*.note' => ['nullable', 'string', 'max:2000'],
+        ]);
+        app(BazaarLifecycleService::class)->verify($bazaar, $request->user(), $data);
+        return redirect()->route('events.bazaars.show', $bazaar)->with('success', 'تم حفظ قرار المتابعة.');
     }
 
     public function close(Request $request, Bazaar $bazaar)
     {
         $this->access($request, $bazaar);
-        abort_unless($bazaar->status === Bazaar::STATUS_VERIFIED, 422);
-        $bazaar->update(['status' => Bazaar::STATUS_COMPLETED, 'closed_at' => now(), 'closed_by' => $request->user()->id]);
+        app(BazaarLifecycleService::class)->close($bazaar, $request->user());
 
         return back()->with('success', 'تم الاعتماد النهائي وإغلاق البازار.');
     }
@@ -230,6 +259,8 @@ class BazaarController extends Controller
             'branch_id' => $branchId === false ? null : $branchId,
             'status' => in_array($request->input('status'), Bazaar::STATUSES, true) ? $request->input('status') : null,
             'month' => $month,
+            // "All months": explicit, or a status filter without a month (links from inboxes and notifications).
+            'all_months' => $request->input('month') === 'all' || (! $request->filled('month') && in_array($request->input('status'), Bazaar::STATUSES, true)),
             'location_type' => in_array($request->input('location_type'), ['inside', 'outside'], true) ? $request->input('location_type') : null,
             'rental_type' => in_array($request->input('rental_type'), ['individual', 'organization'], true) ? $request->input('rental_type') : null,
         ];
@@ -239,7 +270,7 @@ class BazaarController extends Controller
     {
         [$year, $month] = array_map('intval', explode('-', $filters['month']));
         $start = Carbon::create($year, $month)->startOfMonth();
-        $query = Bazaar::query()->whereBetween('bazaar_date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()]);
+        $query = Bazaar::query()->when(! $filters['all_months'], fn ($q) => $q->whereBetween('bazaar_date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()]));
         if (! $request->user()->hasRole('super_admin') && ! $request->user()->can('branches.view.all')) $query->whereIn('branch_id', $request->user()->scopedBranchIds());
         $query->when($filters['search'], fn ($q, $value) => $q->where(fn ($search) => $search->where('name', 'like', "%{$value}%")->orWhere('location_name', 'like', "%{$value}%")))
             ->when($filters['branch_id'], fn ($q, $value) => $q->where('branch_id', $value))

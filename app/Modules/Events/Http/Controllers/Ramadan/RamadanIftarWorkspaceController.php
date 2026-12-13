@@ -94,7 +94,13 @@ class RamadanIftarWorkspaceController extends Controller
             && $ramadanIftar->closed_at === null && $latestVersion->id === $ramadanIftar->id
             && ! $ramadanIftar->changeRequests->contains('status', \App\Modules\Events\Models\RamadanIftarChangeRequest::STATUS_PENDING);
 
-        return view('pages.events.ramadan.show', compact('ramadanIftar', 'canCurrentUserApprove', 'canPlan', 'canSubmit', 'canExecute', 'canCompleteExecution', 'canMonitor', 'canReviewMonitoring', 'closureReadiness', 'canClose', 'versionHistory', 'latestVersion', 'canRequestChange'));
+        $evaluation = $ramadanIftar->evaluation;
+        $evaluationRequired = (bool) config('evaluation.subjects.ramadan_iftar.required_for_closure', true);
+        $canEvaluate = ! $evaluation && $ramadanIftar->isReadyForEvaluation()
+            && app(\App\Modules\Evaluation\Services\SubjectEvaluationService::class)->canSubmit($user, $ramadanIftar)
+            && ($user->hasRole('super_admin') || $user->can('evaluation.submit_branch'));
+
+        return view('pages.events.ramadan.show', compact('ramadanIftar', 'canCurrentUserApprove', 'canPlan', 'canSubmit', 'canExecute', 'canCompleteExecution', 'canMonitor', 'canReviewMonitoring', 'closureReadiness', 'canClose', 'versionHistory', 'latestVersion', 'canRequestChange', 'evaluation', 'evaluationRequired', 'canEvaluate'));
     }
 
     public function calendar(Request $request)

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Web\Evaluation;
 use App\Http\Controllers\Controller;
 use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
+use App\Modules\Events\Models\EventSubjectTypes;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class EvaluationFormsController extends Controller
 {
@@ -16,7 +18,8 @@ class EvaluationFormsController extends Controller
 
     public function store(Request $request)
     {
-        $data = $request->validate(['name_ar' => ['required', 'string', 'max:255'], 'name_en' => ['required', 'string', 'max:255'], 'description_ar' => ['nullable', 'string'], 'description_en' => ['nullable', 'string'], 'is_active' => ['nullable', 'boolean']]);
+        $data = $request->validate(['name_ar' => ['required', 'string', 'max:255'], 'name_en' => ['required', 'string', 'max:255'], 'description_ar' => ['nullable', 'string'], 'description_en' => ['nullable', 'string'], 'is_active' => ['nullable', 'boolean'], 'subject_type' => ['nullable', Rule::in(EventSubjectTypes::reserved())]]);
+        $data['subject_type'] = $data['subject_type'] ?? EventSubjectTypes::MONTHLY_ACTIVITY;
         $data += ['created_by' => $request->user()->id, 'updated_by' => $request->user()->id];
         EvaluationForm::create($data);
         return back();

@@ -93,7 +93,15 @@ class RamadanReferenceController extends Controller
     private function branchId(Request $request): int
     {
         $user = $request->user();
-        abort_unless($user && ($user->hasAnyRole(['relations_manager', 'relations_officer', 'super_admin']) || $user->can('ramadan_iftars.create') || ($request->filled('iftar_id') && $user->can('ramadan_iftars.edit'))), 403);
+        // Bazaar planning and execution share the organization register (events.references.*).
+        if ($request->filled('bazaar_id')) {
+            $request->validate(['bazaar_id' => ['required', 'integer']], [], ['bazaar_id' => 'البازار']);
+            $bazaar = \App\Modules\Events\Models\Bazaar::query()->findOrFail($request->input('bazaar_id'));
+            abort_unless($user && ($user->hasRole('super_admin') || $user->can('bazaars.create') || $user->can('bazaars.edit') || $user->can('bazaars.execute') || $user->can('bazaars.post_execution')), 403);
+            abort_unless($user->hasRole('super_admin') || $user->can('branches.view.all') || $user->hasAccessToScopedBranch((int) $bazaar->branch_id), 403);
+            return (int) $bazaar->branch_id;
+        }
+        abort_unless($user && ($user->hasAnyRole(['relations_manager', 'relations_officer', 'super_admin']) || $user->can('ramadan_iftars.create') || $user->can('bazaars.create') || ($request->filled('iftar_id') && $user->can('ramadan_iftars.edit'))), 403);
         if ($request->filled('iftar_id')) {
             $request->validate(['iftar_id' => ['required', 'integer']], [], ['iftar_id' => 'الإفطار الرمضاني']);
             $iftar = \App\Modules\Events\Models\RamadanIftar::query()->findOrFail($request->input('iftar_id'));

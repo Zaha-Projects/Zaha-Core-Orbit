@@ -47,43 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const card = event.target.closest('.bazaar-table-card');
         if (card) updateCardSummary(card);
     });
-    let searchTimer;
-    container.addEventListener('input', event => {
-        if (!event.target.matches('.organization-search')) return;
-        const picker = event.target.closest('.organization-picker');
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(async () => {
-            const response = await fetch(`${picker.dataset.searchUrl}?q=${encodeURIComponent(event.target.value)}`, {headers: {Accept: 'application/json'}});
-            const body = await response.json();
-            const results = picker.querySelector('.organization-results');
-            results.innerHTML = (body.data || []).map(item => `<button type="button" class="list-group-item list-group-item-action organization-result" data-item='${JSON.stringify(item).replaceAll("'", '&#39;')}'>${item.name}<small class="d-block">${item.contact_name || ''} ${item.contact_phone || ''}</small></button>`).join('');
-        }, 250);
-    });
-    container.addEventListener('click', async event => {
-        const result = event.target.closest('.organization-result');
-        if (result) {
-            const picker = result.closest('.organization-picker');
-            const item = JSON.parse(result.dataset.item);
-            picker.querySelector('[data-organization-id]').value = item.id;
-            picker.querySelector('.organization-search').value = item.name;
-            picker.querySelector('.organization-details').textContent = [item.contact_name, item.contact_phone, item.location_name, item.address].filter(Boolean).join(' · ') || 'لا توجد تفاصيل محفوظة';
-            picker.querySelector('.organization-results').innerHTML = '';
-            updateCardSummary(picker.closest('.bazaar-table-card'));
-        }
-        if (!event.target.matches('.organization-add')) return;
-        const picker = event.target.closest('.organization-picker');
-        const name = window.prompt('اسم المؤسسة / الجمعية');
-        if (!name) return;
-        const contactPhone = window.prompt('رقم التواصل (مطلوب)');
-        if (!contactPhone) return;
-        const response = await fetch(picker.dataset.createUrl, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''}, body: JSON.stringify({name, contact_phone: contactPhone})});
-        const body = await response.json();
-        if (!response.ok) { window.alert(body.message || 'تعذر إضافة الجهة.'); return; }
-        picker.querySelector('[data-organization-id]').value = body.data.id;
-        picker.querySelector('.organization-search').value = body.data.name;
-        picker.querySelector('.organization-details').textContent = [body.data.contact_name, body.data.contact_phone].filter(Boolean).join(' · ');
-        updateCardSummary(picker.closest('.bazaar-table-card'));
-    });
+    // Organization search and creation: assets/js/organization-picker.js (fires "change" on the picker).
     const locationType = document.querySelector('[data-location-type]');
     const locationLabel = document.querySelector('[data-location-label]');
     const syncLocation = () => {

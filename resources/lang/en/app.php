@@ -15,6 +15,7 @@ return [
         'database_unavailable' => 'Database service is currently unavailable. Please try again in a moment.',
         'home' => 'Home',
         'back' => 'Back',
+        'action_not_allowed_now' => 'This action is not possible at the current stage.',
         'mark_as_read' => 'Mark as read',
         'no_new_notifications' => 'No new notifications',
         'unread' => 'Unread',

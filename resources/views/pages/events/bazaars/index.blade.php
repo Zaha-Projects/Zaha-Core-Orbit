@@ -61,7 +61,9 @@
                 </div>
                 <div class="col-6 col-lg-2">
                     <label class="form-label">{{ __('bazaars.month') }}</label>
-                    <input class="form-control" type="month" name="month" value="{{ $filters['month'] }}">
+                    <input class="form-control" type="month" name="month" value="{{ $filters['all_months'] ? '' : $filters['month'] }}">
+                    {{-- Checked, it overrides the month above (same field name, sent last). --}}
+                    <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="bazaar-all-months" name="month" value="all" {{ $filters['all_months'] ? 'checked' : '' }}><label class="form-check-label small" for="bazaar-all-months">{{ __('bazaars.all_months') }}</label></div>
                 </div>
                 <div class="col-6 col-lg-2">
                     <label class="form-label">{{ __('bazaars.location_type') }}</label>
@@ -96,7 +98,7 @@
         <div class="card event-card">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
-                    <h2 class="event-section-title mb-0">{{ $monthDate->translatedFormat('F Y') }}</h2>
+                    <h2 class="event-section-title mb-0">{{ $filters['all_months'] ? __('bazaars.all_months') : $monthDate->translatedFormat('F Y') }}</h2>
                     <span class="text-muted small">{{ __('bazaars.results', ['count' => $bazaars->total()]) }}</span>
                 </div>
                 <div class="bazaar-cards-grid">

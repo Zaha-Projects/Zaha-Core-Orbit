@@ -174,4 +174,35 @@ return [
         // Evaluation normalized_score is 1–10; ×10 gives a percentage.
         'high_rated_threshold' => 80,
     ],
+
+    /*
+    | Post-execution evaluation per event subject (plan §3.0, release v5).
+    | "sections" are the parts of the post-execution form for that subject;
+    | "stakeholders" replaces satisfaction.stakeholders when given.
+    | "required_for_closure": closing the bazaar / iftar needs its evaluation.
+    | All values are provisional and can change without code changes.
+    */
+    'subjects' => [
+        'monthly_activity' => [
+            'sections' => ['satisfaction', 'attendance', 'conformity', 'impact', 'departments'],
+        ],
+        'bazaar' => [
+            'sections' => ['satisfaction', 'conformity', 'departments'],
+            'stakeholders' => [
+                'tenants' => ['ar' => 'رضا المستأجرين', 'en' => 'Tenants satisfaction', 'allows_not_applicable' => false],
+                'visitors' => ['ar' => 'رضا الزوار', 'en' => 'Visitors satisfaction', 'allows_not_applicable' => true],
+                'employees' => ['ar' => 'رضا الموظفين', 'en' => 'Employees satisfaction', 'allows_not_applicable' => true],
+            ],
+            'required_for_closure' => (bool) env('EVALUATION_BAZAAR_REQUIRED_FOR_CLOSURE', true),
+        ],
+        'ramadan_iftar' => [
+            'sections' => ['satisfaction', 'attendance', 'conformity', 'departments'],
+            'stakeholders' => [
+                'service_recipients' => ['ar' => 'رضا الحضور (الصائمين)', 'en' => 'Attendees satisfaction', 'allows_not_applicable' => false],
+                'partners' => ['ar' => 'رضا الجهة المستضيفة والشركاء', 'en' => 'Host and partners satisfaction', 'allows_not_applicable' => true],
+                'employees' => ['ar' => 'رضا الموظفين والمتطوعين', 'en' => 'Employees and volunteers satisfaction', 'allows_not_applicable' => true],
+            ],
+            'required_for_closure' => (bool) env('EVALUATION_IFTAR_REQUIRED_FOR_CLOSURE', true),
+        ],
+    ],
 ];

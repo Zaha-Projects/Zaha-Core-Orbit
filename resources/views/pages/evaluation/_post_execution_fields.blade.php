@@ -4,6 +4,7 @@
     $defaults = $postExecutionDefaults ?? [];
 @endphp
 
+@if ($postExecution->has('satisfaction'))
 <section class="card border-0 shadow-sm mt-4" data-post-execution="satisfaction">
     <div class="card-header bg-transparent">
         <h2 class="h5 fw-bold mb-1"><i class="fas fa-face-smile me-1" aria-hidden="true"></i> {{ __('evaluation.post.satisfaction_title') }}</h2>
@@ -52,7 +53,9 @@
         @endforeach
     </div>
 </section>
+@endif
 
+@if ($postExecution->has('attendance'))
 <section class="card border-0 shadow-sm mt-4" data-post-execution="attendance">
     <div class="card-header bg-transparent">
         <h2 class="h5 fw-bold mb-1"><i class="fas fa-users me-1" aria-hidden="true"></i> {{ __('evaluation.post.attendance_title') }}</h2>
@@ -71,14 +74,16 @@
         </div>
     </div>
 </section>
+@endif
 
+@if ($postExecution->has('conformity'))
 <section class="card border-0 shadow-sm mt-4" data-post-execution="conformity">
     <div class="card-header bg-transparent">
         <h2 class="h5 fw-bold mb-1"><i class="fas fa-clipboard-check me-1" aria-hidden="true"></i> {{ __('evaluation.post.conformity_title') }}</h2>
         <p class="small text-muted mb-0">{{ __('evaluation.post.conformity_help') }}</p>
     </div>
     <div class="card-body row g-3">
-        @php $planned = $postExecution->planned($monthlyActivity); @endphp
+        @php $planned = $postExecution->planned($subject); @endphp
         @foreach ($postExecution->conformityItems() as $key => $item)
             @php $selected = old("conformity.$key"); @endphp
             <div class="col-md-6">
@@ -99,7 +104,9 @@
         </div>
     </div>
 </section>
+@endif
 
+@if ($postExecution->has('impact'))
 <section class="card border-0 shadow-sm mt-4" data-post-execution="impact">
     <div class="card-header bg-transparent">
         <h2 class="h5 fw-bold mb-1"><i class="fas fa-seedling me-1" aria-hidden="true"></i> {{ __('evaluation.post.impact_title') }}</h2>
@@ -117,7 +124,9 @@
         </div>
     </div>
 </section>
+@endif
 
+@if ($postExecution->has('departments'))
 <section class="card border-0 shadow-sm mt-4" data-post-execution="departments">
     <div class="card-header bg-transparent">
         <h2 class="h5 fw-bold mb-1"><i class="fas fa-sitemap me-1" aria-hidden="true"></i> {{ __('evaluation.post.departments_title') }}</h2>
@@ -152,6 +161,7 @@
         @endforeach
     </div>
 </section>
+@endif
 
 @once
     @push('scripts')

@@ -19,7 +19,7 @@ class FollowupWorkspaceController extends Controller
         $user = $request->user()->loadMissing('branch');
         $branchIds = $this->branchIds($user);
         $activities = MonthlyActivity::query()->notArchived()->whereIn('branch_id', $branchIds);
-        $evaluations = ActivityEvaluation::query()->whereIn('branch_id', $branchIds);
+        $evaluations = ActivityEvaluation::query()->forSubjectType(EventSubjectTypes::MONTHLY_ACTIVITY)->whereIn('branch_id', $branchIds);
         $verifications = PostExecutionVerification::query()->whereIn('branch_id', $branchIds);
         $ramadan = RamadanIftar::query()->whereIn('branch_id', $branchIds)->whereNull('closed_at');
         $ramadanReports = MonitoringReport::query()->where('subject_type', EventSubjectTypes::RAMADAN_IFTAR)
@@ -86,7 +86,7 @@ class FollowupWorkspaceController extends Controller
             'score_min' => ['nullable', 'numeric', 'between:1,10'], 'score_max' => ['nullable', 'numeric', 'between:1,10'],
             'form_id' => ['nullable', 'integer', 'exists:evaluation_forms,id'], 'visibility' => ['nullable', 'in:branch_only,authorized_users'],
         ]);
-        $query = ActivityEvaluation::query()->whereIn('branch_id', $this->branchIds($request->user()))
+        $query = ActivityEvaluation::query()->forSubjectType(EventSubjectTypes::MONTHLY_ACTIVITY)->whereIn('branch_id', $this->branchIds($request->user()))
             ->with(['activity.eventType', 'activity.agendaEvent.department', 'form', 'evaluator']);
         $query->when($filters['activity'] ?? null, fn ($q, $value) => $q->whereHas('activity', fn ($a) => $a->where('title', 'like', '%'.$value.'%')))
             ->when($filters['month'] ?? null, fn ($q, $value) => $q->whereMonth('submitted_at', $value))

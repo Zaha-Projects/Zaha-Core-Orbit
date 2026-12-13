@@ -6,10 +6,23 @@
             <p class="text-muted mb-0">{{ __('evaluation.post.no_data') }}</p>
         @else
             <div class="row g-3 mb-3 text-center">
+                @if (in_array('satisfaction', $postExecutionSummary['sections'] ?? ['satisfaction'], true))
                 <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.post.satisfaction_percent') }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->satisfaction_percent) }}</span></div></div>
+                @endif
+                @if (in_array('attendance', $postExecutionSummary['sections'] ?? ['attendance'], true))
                 <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.post.suitable_attendance_percent') }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->suitable_attendance_percent) }}</span><small class="d-block text-muted">{{ $evaluation->suitable_attendance_count ?? '—' }} / {{ $evaluation->total_attendance_count ?? '—' }}</small></div></div>
+                @endif
+                @if (in_array('departments', $postExecutionSummary['sections'] ?? ['departments'], true))
                 <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.post.departments_percent') }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->departments_percent) }}</span></div></div>
+                @endif
+                @if (in_array('impact', $postExecutionSummary['sections'] ?? ['impact'], true))
                 <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.post.impact_percent') }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->impact_percent) }}</span>@if (filled($evaluation->impact_notes))<small class="d-block text-muted">{{ $evaluation->impact_notes }}</small>@endif</div></div>
+                @endif
+                @foreach (['occupancy_percent', 'collection_percent', 'meals_fulfilment_percent'] as $computedKey)
+                    @if ($evaluation->{$computedKey} !== null)
+                        <div class="col-md-4"><div class="border rounded-3 p-3"><small class="text-muted d-block">{{ __('evaluation.subjects.computed.'.$computedKey) }}</small><span class="fs-4 fw-bold">{{ $fmt($evaluation->{$computedKey}) }}</span><small class="d-block text-muted">{{ __('evaluation.subjects.computed.auto') }}</small></div></div>
+                    @endif
+                @endforeach
             </div>
 
             @if ($postExecutionSummary['satisfaction'] !== [])

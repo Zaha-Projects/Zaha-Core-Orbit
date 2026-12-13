@@ -173,7 +173,12 @@ async function shot(page, name, { marks = [], full = false, clip = null, note = 
   const options = { path: path.join(OUT, rel), fullPage: full };
   if (clip) {
     const loc = typeof clip === 'string' ? page.locator(clip).first() : clip;
-    const b = await loc.boundingBox();
+    // Document coordinates: the clip of a full-page screenshot ignores the scroll position, and the marks above may
+    // have scrolled the page.
+    const b = await loc.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height };
+    }).catch(() => null);
     if (b) {
       const vp = page.viewportSize();
       options.clip = { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 16), width: Math.min(vp.width, b.width + 32), height: b.height + 32 };

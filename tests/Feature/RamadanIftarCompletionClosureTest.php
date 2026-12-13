@@ -28,6 +28,9 @@ class RamadanIftarCompletionClosureTest extends TestCase
         parent::setUp();
         $this->seed(RolePermissionSeeder::class);
         $this->seed(RolesSeeder::class);
+        // These tests cover the closure rules before release v5; the evaluation step
+        // required since then is covered by EventSubjectEvaluationTest.
+        config(['evaluation.subjects.ramadan_iftar.required_for_closure' => false]);
     }
 
     public function test_only_approved_in_progress_execution_may_attempt_completion(): void

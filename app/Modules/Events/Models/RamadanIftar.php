@@ -6,13 +6,16 @@ use App\Modules\Events\Models\EventSupply;
 use App\Models\Branch;
 use App\Models\User;
 use App\Models\WorkflowInstance;
+use App\Modules\Evaluation\Concerns\HasSubjectEvaluation;
+use App\Modules\Evaluation\Contracts\EvaluableSubject;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class RamadanIftar extends Model
+class RamadanIftar extends Model implements EvaluableSubject
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasSubjectEvaluation, SoftDeletes;
 
     public const STATUS_DRAFT = 'draft';
     public const STATUS_SUBMITTED = 'submitted';
@@ -288,16 +291,53 @@ class RamadanIftar extends Model
 
     public function closureReadiness(): array
     {
-        return [
+        $readiness = [
             'planning_approved' => $this->status === self::STATUS_APPROVED,
             'execution_completed' => $this->execution_status === self::EXECUTION_STATUS_COMPLETED,
             'still_open' => $this->closed_at === null,
             'approved_monitoring' => $this->approvedMonitoringReportForClosure() !== null,
         ];
+        // Post-execution evaluation after the approved monitoring (plan §3.3), can be disabled in config.
+        if (config('evaluation.subjects.ramadan_iftar.required_for_closure', true)) {
+            $readiness['evaluated'] = $this->evaluation()->exists();
+        }
+
+        return $readiness;
     }
 
     public function canBeClosed(): bool
     {
         return ! in_array(false, $this->closureReadiness(), true);
+    }
+
+    public function evaluationSubjectType(): string { return EventSubjectTypes::RAMADAN_IFTAR; }
+    public function evaluationTitle(): string { return (string) $this->title; }
+    public function evaluationDate(): ?CarbonInterface { return $this->actual_date ?? $this->planned_date; }
+    public function evaluationSubjectUrl(): string { return route('events.ramadan.iftars.show', $this); }
+    public function evaluationAttendanceCount(): ?int { return $this->actual_attendance; }
+
+    /** Monitoring approved, still open and not evaluated yet. */
+    public function isReadyForEvaluation(): bool
+    {
+        return $this->status === self::STATUS_APPROVED
+            && $this->execution_status === self::EXECUTION_STATUS_COMPLETED
+            && $this->closed_at === null
+            && $this->approvedMonitoringReportForClosure() !== null
+            && ! $this->evaluation()->exists();
+    }
+
+    public function requestedExecutionNeedCodes(): array
+    {
+        return $this->executionNeeds()->with('executionNeedType:id,code')->get()
+            ->map(fn ($need) => $need->executionNeedType?->code)->filter()->unique()->values()->all();
+    }
+
+    public function evaluationPlanned(): array
+    {
+        $groups = $this->targetGroupSelections()->with('targetGroup')->get()
+            ->map(fn ($row) => trim(($row->targetGroup?->name ?? '').(filled($row->target_group_custom_text) ? ' ('.$row->target_group_custom_text.')' : '')))
+            ->filter()->values()->all();
+
+        return ['location' => (($this->location_type === self::LOCATION_OUTSIDE_CENTER) ? 'خارج المركز' : 'داخل المركز').(filled($this->location_name) ? ' — '.$this->location_name : ''), 'target_group' => $groups === [] ? '—' : implode('، ', $groups)];
     }
 }

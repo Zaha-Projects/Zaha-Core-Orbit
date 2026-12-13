@@ -65,6 +65,8 @@ use App\Http\Controllers\Web\WorkflowAutoApprovalPreferenceController;
 use App\Http\Controllers\Web\Evaluation\ActivityEvaluationsController;
 use App\Modules\Evaluation\Http\Controllers\BranchScorecardController;
 use App\Modules\Evaluation\Http\Controllers\PreEvaluationController;
+use App\Modules\Evaluation\Http\Controllers\SubjectEvaluationController;
+use App\Modules\Evaluation\Http\Controllers\SubjectEvaluationReportController;
 use App\Http\Controllers\Web\Evaluation\EvaluationDashboardController;
 use App\Http\Controllers\Web\Evaluation\EvaluationFormsController;
 use App\Http\Controllers\Roles\FollowupOfficer\FollowupWorkspaceController;
@@ -134,11 +136,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/evaluations', [FollowupWorkspaceController::class, 'evaluations'])->middleware('permission:followup.evaluations.view')->name('evaluations.index');
     });
     Route::get('/dashboard/evaluation-workflow', EvaluationDashboardController::class)->middleware('permission:evaluation.view_branch|evaluation.view_all')->name('evaluations.dashboard');
+    Route::get('/dashboard/evaluation-workflow/{module}', [SubjectEvaluationReportController::class, 'show'])->where('module', 'bazaar|ramadan_iftar')->middleware('permission:evaluation.view_branch|evaluation.view_all')->name('evaluations.dashboard.subject');
+    Route::get('/dashboard/evaluation-workflow/{module}/export', [SubjectEvaluationReportController::class, 'export'])->where('module', 'bazaar|ramadan_iftar')->middleware('permission:evaluation.view_branch|evaluation.view_all')->name('evaluations.dashboard.subject.export');
     Route::get('/dashboard/evaluations', [ActivityEvaluationsController::class, 'index'])->middleware('permission:evaluation.view_branch|evaluation.view_all')->name('evaluations.index');
     Route::get('/dashboard/evaluations/activities/{monthlyActivity}/verification', [ActivityEvaluationsController::class, 'review'])->name('evaluations.verification.review');
     Route::put('/dashboard/evaluations/activities/{monthlyActivity}/verification', [ActivityEvaluationsController::class, 'verify'])->name('evaluations.verification.update');
     Route::get('/dashboard/evaluations/activities/{monthlyActivity}/create', [ActivityEvaluationsController::class, 'create'])->name('evaluations.create');
     Route::post('/dashboard/evaluations/activities/{monthlyActivity}', [ActivityEvaluationsController::class, 'store'])->name('evaluations.store');
+    Route::get('/dashboard/evaluations/subjects/{subjectType}/{subjectId}/create', [SubjectEvaluationController::class, 'create'])->where(['subjectType' => 'bazaar|ramadan_iftar', 'subjectId' => '[0-9]+'])->middleware('permission:evaluation.submit_branch')->name('evaluations.subjects.create');
+    Route::post('/dashboard/evaluations/subjects/{subjectType}/{subjectId}', [SubjectEvaluationController::class, 'store'])->where(['subjectType' => 'bazaar|ramadan_iftar', 'subjectId' => '[0-9]+'])->middleware('permission:evaluation.submit_branch')->name('evaluations.subjects.store');
     Route::get('/dashboard/evaluations/{activityEvaluation}', [ActivityEvaluationsController::class, 'show'])->name('evaluations.show');
     Route::patch('/dashboard/evaluations/{activityEvaluation}/visibility', [ActivityEvaluationsController::class, 'updateVisibility'])->name('evaluations.visibility.update');
     Route::get('/dashboard/branch-scorecard', [BranchScorecardController::class, 'index'])->middleware('permission:evaluation.scorecard.view')->name('evaluations.scorecard.index');
@@ -262,11 +268,17 @@ Route::middleware('auth')->group(function () {
         Route::put('/{bazaar}', [BazaarController::class, 'update'])->middleware('permission:bazaars.edit')->whereNumber('bazaar')->name('update');
         Route::post('/{bazaar}/submit', [BazaarController::class, 'submit'])->middleware('permission:bazaars.submit')->whereNumber('bazaar')->name('submit');
         Route::post('/{bazaar}/decision', [BazaarController::class, 'decide'])->middleware('permission:bazaars.approve')->whereNumber('bazaar')->name('decision');
-        Route::get('/{bazaar}/execution', [BazaarController::class, 'execution'])->middleware('permission:bazaars.execute')->whereNumber('bazaar')->name('execution');
-        Route::put('/{bazaar}/execution', [BazaarController::class, 'saveExecution'])->middleware('permission:bazaars.post_execution')->whereNumber('bazaar')->name('execution.update');
+        Route::get('/{bazaar}/execution', [BazaarController::class, 'execution'])->middleware('permission:bazaars.execute|bazaars.post_execution')->whereNumber('bazaar')->name('execution');
+        Route::put('/{bazaar}/execution', [BazaarController::class, 'saveExecution'])->middleware('permission:bazaars.execute|bazaars.post_execution')->whereNumber('bazaar')->name('execution.update');
         Route::post('/discounts/{discount}/decision', [BazaarController::class, 'decideDiscount'])->middleware('permission:bazaars.discount_review')->whereNumber('discount')->name('discounts.decision');
         Route::post('/{bazaar}/verify', [BazaarController::class, 'verify'])->middleware('permission:bazaars.monitor')->whereNumber('bazaar')->name('verify');
         Route::post('/{bazaar}/close', [BazaarController::class, 'close'])->middleware('permission:bazaars.close')->whereNumber('bazaar')->name('close');
+    });
+
+    // Shared event references (bazaars; the iftar forms keep their own route names).
+    Route::prefix('dashboard/events/references')->name('events.references.')->middleware('branch.isolation')->group(function () {
+        Route::get('/organizations', [RamadanReferenceController::class, 'organizations'])->name('organizations.index');
+        Route::post('/organizations', [RamadanReferenceController::class, 'storeOrganization'])->name('organizations.store');
     });
 
     Route::prefix('dashboard/events/ramadan/iftars')->name('events.ramadan.iftars.')->middleware('branch.isolation')->group(function () {
