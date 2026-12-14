@@ -1,11 +1,11 @@
-@extends('layouts.app')
+@extends(auth()->check() ? 'layouts.app' : 'layouts.public')
 
 @section('title', __('guides.title'))
 @section('content')
 @include('pages.guides._styles')
 <div class="container guide-shell py-4" data-guides>
     <div class="guide-topbar">
-        <a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('dashboard') }}" class="btn btn-outline-secondary btn-sm" data-guide-back><i class="fas fa-arrow-right me-1"></i> {{ __('guides.back') }}</a>
+        <a href="{{ url()->previous() !== url()->current() ? url()->previous() : (auth()->check() ? route('dashboard') : url('/')) }}" class="btn btn-outline-secondary btn-sm" data-guide-back><i class="fas fa-arrow-right me-1"></i> {{ __('guides.back') }}</a>
     </div>
     <div class="mb-4">
         <h1 class="h3 mb-1">{{ __('guides.title') }}</h1>

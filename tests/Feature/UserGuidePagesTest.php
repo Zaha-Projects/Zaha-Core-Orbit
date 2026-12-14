@@ -20,9 +20,32 @@ class UserGuidePagesTest extends TestCase
         return User::factory()->create(['status' => 'active']);
     }
 
-    public function test_guests_are_sent_to_login(): void
+    public function test_guests_read_every_page_without_logging_in(): void
     {
-        $this->get(route('guides.index'))->assertRedirect(route('login'));
+        $library = app(GuideLibrary::class);
+        $this->get(route('guides.index'))->assertOk()
+            ->assertSee('href="'.route('login').'"', false)
+            ->assertDontSee('id="appSidebar"', false);
+
+        foreach (array_keys($library->guides()) as $key) {
+            $this->get(route('guides.show', $key))->assertOk()->assertSee('data-guide-back', false);
+            foreach ($library->chapters($key) as $chapter) {
+                $this->get(route('guides.chapter', [$key, $chapter['slug']]))->assertOk()
+                    ->assertSee('data-guide-back', false)
+                    ->assertDontSee('id="appSidebar"', false);
+            }
+        }
+
+        $image = collect(glob(base_path('docs/user-guide/images/*/*.png')))->first();
+        $this->get(route('guides.image', ['movement', substr($image, strlen(base_path('docs/user-guide/images/')))]))->assertOk();
+        $this->get('/dashboard/guides/events/images/../../../.env')->assertNotFound();
+
+        $this->assertGuest();
+    }
+
+    public function test_logged_in_users_keep_the_site_layout(): void
+    {
+        $this->actingAs($this->user())->get(route('guides.index'))->assertOk()->assertSee('id="appSidebar"', false);
     }
 
     public function test_every_chapter_of_every_guide_renders_with_a_back_button_and_resolved_links(): void

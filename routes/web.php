@@ -128,14 +128,16 @@ Route::middleware('guest')->group(function () {
     Route::post('/register', [RegisteredUserController::class, 'store']);
 });
 
+// User guides (release plan 10.31): public by the owner's decision (2026-12-14), no login needed.
+Route::prefix('dashboard/guides')->name('guides.')->group(function () {
+    Route::get('/', [UserGuideController::class, 'index'])->name('index');
+    Route::get('/{guide}', [UserGuideController::class, 'show'])->where('guide', '[a-z_]+')->name('show');
+    Route::get('/{guide}/images/{path}', [UserGuideController::class, 'image'])->where(['guide' => '[a-z_]+', 'path' => '[A-Za-z0-9_\-\/\.]+'])->name('image');
+    Route::get('/{guide}/{chapter}', [UserGuideController::class, 'chapter'])->where(['guide' => '[a-z_]+', 'chapter' => '[A-Za-z0-9_\-]+'])->name('chapter');
+});
+
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard/site-guide', SiteRoleGuideController::class)->name('site-guide.index');
-    Route::prefix('dashboard/guides')->name('guides.')->group(function () {
-        Route::get('/', [UserGuideController::class, 'index'])->name('index');
-        Route::get('/{guide}', [UserGuideController::class, 'show'])->where('guide', '[a-z_]+')->name('show');
-        Route::get('/{guide}/images/{path}', [UserGuideController::class, 'image'])->where(['guide' => '[a-z_]+', 'path' => '[A-Za-z0-9_\-\/\.]+'])->name('image');
-        Route::get('/{guide}/{chapter}', [UserGuideController::class, 'chapter'])->where(['guide' => '[a-z_]+', 'chapter' => '[A-Za-z0-9_\-]+'])->name('chapter');
-    });
     Route::prefix('dashboard/followup')->middleware('role:followup_officer|evaluation_officer')->name('followup.')->group(function () {
         Route::get('/', [FollowupWorkspaceController::class, 'dashboard'])->middleware('permission:followup.dashboard.view')->name('dashboard');
         Route::get('/monthly-plans', [MonthlyActivitiesBrowseController::class, 'index'])->middleware('permission:followup.monthly_plans.view')->name('monthly-plans');

@@ -14,6 +14,7 @@ return [
     'previous' => 'Previous',
     'next' => 'Next',
     'top' => 'Back to top',
+    'login' => 'Sign in',
     'external' => 'File outside the guides',
     'guides' => [
         'events' => ['title' => 'Bazaars and Ramadan Iftars guide', 'description' => 'Planning, approving, executing, monitoring, evaluating and closing bazaars and iftars.'],

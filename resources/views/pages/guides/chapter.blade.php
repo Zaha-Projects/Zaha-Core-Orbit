@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends(auth()->check() ? 'layouts.app' : 'layouts.public')
 
 @section('title', $page['title'].' — '.__('guides.guides.'.$meta['key'].'.title'))
 @section('content')
