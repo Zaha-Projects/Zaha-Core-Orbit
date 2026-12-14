@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\Branch;
 use App\Models\Center;
 use App\Models\Department;
-use App\Models\MonthlyActivity;
+use App\Modules\Events\Models\MonthlyActivity;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
@@ -19,6 +19,7 @@ use Tests\TestCase;
 class ProductionReadinessMonthlyActivitiesTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\CreatesEventGoals;
 
     public function test_requires_volunteers_count_if_enabled(): void
     {
@@ -66,7 +67,7 @@ class ProductionReadinessMonthlyActivitiesTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertRedirect();
 
-        $this->assertDatabaseHas('monthly_activity_supplies', [
+        $this->assertDatabaseHas('event_supplies', [
             'item_name' => 'مكبر صوت',
             'available' => false,
             'status' => 'needed',
@@ -278,6 +279,7 @@ class ProductionReadinessMonthlyActivitiesTest extends TestCase
             'internal_location' => 'قاعة التدريب',
             'description' => 'هذا وصف تفصيلي للنشاط الشهري بما يزيد عن عشرين حرفاً.',
             'short_description' => 'وصف قصير',
+            ...$this->eventGoalPayload(),
         ], $overrides);
     }
 }

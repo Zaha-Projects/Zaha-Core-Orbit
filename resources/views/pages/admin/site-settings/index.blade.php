@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('page_title', 'إعدادات الموقع والكاش')
+@section('title', 'إعدادات الموقع والكاش')
 @section('page_breadcrumb', 'إعدادات الموقع والكاش')
 
 @section('content')
@@ -10,9 +10,14 @@
                 <h1 class="h4 mb-2">إعدادات الموقع والكاش</h1>
                 <p class="text-muted mb-0">إدارة كاش التقارير، تفعيل/تعطيل الكاش، ومفاتيح الإعدادات القابلة للتعديل.</p>
             </div>
+            @can('admin_reports.view')
             <a class="btn btn-outline-primary" href="{{ route('role.super_admin.reports', ['tab' => 'relations', 'report_year' => $reportYear, 'report_month' => $reportMonth]) }}">
                 الرجوع للتقارير
             </a>
+            @endcan
+            @can('reference_data.manage')
+            <a class="btn btn-outline-success" href="{{ route('role.super_admin.ramadan_reference_data.index') }}">إدارة البيانات المرجعية</a>
+            @endcan
         </div>
     </div>
 
@@ -30,7 +35,8 @@
                         @method('PUT')
                         <div class="col-12">
                             <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" role="switch" id="admin_reports_cache_enabled" name="admin_reports_cache_enabled" value="1" @checked($cacheConfig['enabled'])>
+                                <input type="hidden" name="admin_reports_cache_enabled" value="0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="admin_reports_cache_enabled" name="admin_reports_cache_enabled" value="1" {{ (string) old('admin_reports_cache_enabled', $cacheConfig['enabled'] ? '1' : '0') === '1' ? 'checked' : '' }}>
                                 <label class="form-check-label" for="admin_reports_cache_enabled">تفعيل كاش تقارير الأدمن</label>
                             </div>
                         </div>
@@ -42,17 +48,9 @@
                             <label class="form-label">بادئة مفاتيح الكاش</label>
                             <input class="form-control" name="admin_reports_cache_prefix" value="{{ $cacheConfig['prefix'] }}" maxlength="120">
                         </div>
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-6">
                             <label class="form-label">أيام قفل الخطة الشهرية</label>
                             <input class="form-control" type="number" name="monthly_plan_lock_days" value="{{ \App\Models\Setting::valueOf('monthly_plan_lock_days', '5') }}" min="0" max="31">
-                        </div>
-                        <div class="col-12 col-md-4">
-                            <label class="form-label">وزن الرضا الشهري</label>
-                            <input class="form-control" type="number" name="branch_monthly_score_weight_satisfaction" value="{{ \App\Models\Setting::valueOf('branch_monthly_score_weight_satisfaction', '40') }}" min="0" max="100">
-                        </div>
-                        <div class="col-12 col-md-4">
-                            <label class="form-label">وزن الالتزام الشهري</label>
-                            <input class="form-control" type="number" name="branch_monthly_score_weight_commitment" value="{{ \App\Models\Setting::valueOf('branch_monthly_score_weight_commitment', '60') }}" min="0" max="100">
                         </div>
                         <div class="col-12 d-flex justify-content-end">
                             <button class="btn btn-primary" type="submit">حفظ الإعدادات</button>
@@ -115,7 +113,7 @@
                 <table class="table table-sm align-middle">
                     <thead><tr><th>Key</th><th>Value</th></tr></thead>
                     <tbody>
-                    @forelse($settings as $setting)
+                    @forelse($settings->reject(fn ($setting) => in_array($setting->key, ['ramadan_period_year', 'ramadan_period_start_date', 'ramadan_period_end_date', 'ramadan_period_is_active', 'ramadan_default_year'], true)) as $setting)
                         <tr><td><code>{{ $setting->key }}</code></td><td>{{ $setting->value }}</td></tr>
                     @empty
                         <tr><td colspan="2" class="text-muted">لا توجد إعدادات محفوظة.</td></tr>

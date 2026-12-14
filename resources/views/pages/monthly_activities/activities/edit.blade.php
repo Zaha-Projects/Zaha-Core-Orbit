@@ -5,16 +5,9 @@
     $title = __('app.roles.programs.monthly_activities.edit_title');
     $subtitle = __('app.roles.programs.monthly_activities.subtitle');
     $isPostMode = request('mode') === 'post';
-    $canManageEvaluation = auth()->user()?->hasAnyRole(['followup_officer', 'evaluation_officer', 'super_admin', 'relations_manager', 'executive_manager']);
     $canCompleteAfterExecution = $canCompleteAfterExecution ?? false;
     $canReviewPostExecution = $canReviewPostExecution ?? false;
     $isExecutionNeedDecisionOnly = $isPostMode && (bool) ($isExecutionNeedDecisionRequest ?? request()->boolean('need_decision'));
-    $evaluationEnabled = $isPostMode && $canManageEvaluation && (
-        in_array($monthlyActivity->status, ['executed', 'completed', 'closed'], true)
-        || ! empty($monthlyActivity->actual_date)
-        || in_array((string) $monthlyActivity->lifecycle_status, ['Executed', 'Evaluated', 'Closed'], true)
-    );
-    $evaluationByQuestion = $monthlyActivity->evaluationResponses->keyBy('evaluation_question_id');
     $oldPartners = old('partners', $monthlyActivity->partners->map(fn ($partner) => [
         'name' => $partner->name,
         'role' => $partner->role,
@@ -388,10 +381,6 @@
                         <label class="form-check-label" for="relations_reschedule_approve_edit">اعتماد العلاقات على التعديل</label>
                     </div>
                 </div>
-                <div class="col-12 col-md-3">
-                    <label class="form-label">رضا الجمهور %</label>
-                    <input class="form-control" type="number" min="0" max="100" step="0.01" name="audience_satisfaction_percent" value="{{ $monthlyActivity->audience_satisfaction_percent }}">
-                </div>
 
                 <hr class="my-2">
                 <div class="col-12"><h2 class="h6 mb-1">الحضور والمتطوعون</h2></div>
@@ -651,41 +640,6 @@
                                 >
                             </div>
                             @endunless
-                            @unless($isExecutionNeedDecisionOnly)
-                            @unless($canCompleteAfterExecution)
-                            <div class="col-12 col-md-3">
-                                <label class="form-label">تقييم فعالية التأمين /10</label>
-                                <input
-                                    class="form-control"
-                                    type="number"
-                                    min="0"
-                                    max="10"
-                                    name="execution_needs_followup[{{ $needKey }}][effectiveness_score]"
-                                    value="{{ old("execution_needs_followup.$needKey.effectiveness_score", $needData['effectiveness_score'] ?? '') }}"
-                                >
-                            </div>
-                            <div class="col-12 col-md-3">
-                                <label class="form-label">تقييم الحالة /100</label>
-                                <input
-                                    class="form-control"
-                                    type="number"
-                                    min="0"
-                                    max="100"
-                                    step="0.01"
-                                    name="execution_needs_followup[{{ $needKey }}][evaluation_score]"
-                                    value="{{ old("execution_needs_followup.$needKey.evaluation_score", $needData['evaluation_score'] ?? '') }}"
-                                >
-                            </div>
-                            <div class="col-12">
-                                <label class="form-label">مبرر التقييم / سبب التقييم</label>
-                                <textarea
-                                    class="form-control"
-                                    name="execution_needs_followup[{{ $needKey }}][evaluation_reason]"
-                                    rows="2"
-                                >{{ old("execution_needs_followup.$needKey.evaluation_reason", $needData['evaluation_reason'] ?? '') }}</textarea>
-                            </div>
-                            @endunless
-                            @endunless
                             @if($canCompleteAfterExecution && ! $isExecutionNeedDecisionOnly)
                                 <div class="col-12 col-md-4">
                                     <label class="form-label">هل تم تنفيذ الاحتياج؟</label>
@@ -715,64 +669,6 @@
         </div>
     </div>
 
-    @if ($canManageEvaluation && ! $isExecutionNeedDecisionOnly)
-    <div class="card event-card mb-4 post-execution-section post-execution-section-evaluation" id="post-execution-evaluation">
-        <div class="card-body">
-            <h2 class="h6 mb-3">المتابعة والتقييم</h2>
-            @if (! $evaluationEnabled)
-                <div class="alert alert-warning mb-0">يظهر نموذج التقييم بعد تنفيذ الفعالية وإدخال تاريخ التنفيذ أو تحويل الحالة إلى (مكتملة/مغلقة).</div>
-            @else
-                <form method="POST" action="{{ route('role.relations.activities.update', $monthlyActivity) }}" class="row g-3 mb-0">
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="evaluation_only" value="1">
-                    @forelse($evaluationQuestions as $question)
-                        @php $response = $evaluationByQuestion->get($question->id); @endphp
-                        <div class="col-12 border rounded-3 p-3 post-execution-item post-execution-item-evaluation">
-                            <div class="fw-semibold mb-2">{{ $question->question }}</div>
-                            <input type="hidden" name="evaluations[{{ $question->id }}][answer_type]" value="{{ $question->answer_type }}">
-                            @if($question->answer_type === 'score_5')
-                                <div class="row g-2 align-items-end">
-                                    <div class="col-12 col-md-3">
-                                        <label class="form-label mb-1">العلامة من 5</label>
-                                        <input class="form-control" type="number" min="0" max="5" step="0.5" name="evaluations[{{ $question->id }}][score]" value="{{ old("evaluations.{$question->id}.score", $response?->score) }}">
-                                    </div>
-                                    <div class="col-12 col-md-9">
-                                        <label class="form-label mb-1">ملاحظة</label>
-                                        <input class="form-control" name="evaluations[{{ $question->id }}][note]" value="{{ old("evaluations.{$question->id}.note", $response?->note) }}">
-                                    </div>
-                                </div>
-                            @else
-                                <div class="row g-2 align-items-end">
-                                    <div class="col-12 col-md-8">
-                                        <label class="form-label mb-1">الإجابة</label>
-                                        <input class="form-control" name="evaluations[{{ $question->id }}][answer_value]" value="{{ old("evaluations.{$question->id}.answer_value", $response?->answer_value) }}">
-                                    </div>
-                                    <div class="col-12 col-md-4">
-                                        <label class="form-label mb-1">ملاحظة</label>
-                                        <input class="form-control" name="evaluations[{{ $question->id }}][note]" value="{{ old("evaluations.{$question->id}.note", $response?->note) }}">
-                                    </div>
-                                </div>
-                            @endif
-                        </div>
-                    @empty
-                        <div class="col-12">
-                            <div class="alert alert-warning mb-0">لا توجد أسئلة تقييم مفعّلة. يمكن للإدمن إضافتها من شاشة القوائم المرجعية للفعاليات.</div>
-                        </div>
-                    @endforelse
-
-                    <div class="col-12">
-                        <label class="form-label">ملاحظات المتابعة العامة</label>
-                        <textarea class="form-control" name="followup_remarks" rows="3">{{ old('followup_remarks', optional($monthlyActivity->followups->last())->remarks) }}</textarea>
-                    </div>
-                    <div class="col-12 d-flex justify-content-end">
-                        <button class="btn btn-outline-primary" type="submit">حفظ التقييم</button>
-                    </div>
-                </form>
-            @endif
-        </div>
-    </div>
-    @endif
 
     @if(($canCompleteAfterExecution || $canReviewPostExecution) && ! $isExecutionNeedDecisionOnly)
     @if($canCompleteAfterExecution)

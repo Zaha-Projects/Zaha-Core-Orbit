@@ -22,7 +22,7 @@
     ];
 @endphp
 
-@section('page_title', $title)
+@section('title', $title)
 @section('breadcrumb_current', $title)
 
 @section('content')

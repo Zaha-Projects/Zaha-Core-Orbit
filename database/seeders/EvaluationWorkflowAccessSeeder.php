@@ -58,6 +58,8 @@ class EvaluationWorkflowAccessSeeder extends Seeder
             'evaluation.forms.manage' => $this->permission('evaluation', 'manage', 'إدارة نماذج التقييم', 'Manage evaluation forms'),
             'evaluation.questions.manage' => $this->permission('evaluation', 'manage', 'إدارة أسئلة التقييم', 'Manage evaluation questions'),
             'evaluation.visibility.manage' => $this->permission('evaluation', 'manage', 'إدارة ظهور التقييم', 'Manage evaluation visibility'),
+            'evaluation.scorecard.view' => $this->permission('evaluation', 'view', 'عرض التقييم العام للفروع', 'View branch scorecard'),
+            'evaluation.pre.submit' => $this->permission('evaluation', 'submit', 'التقييم القبلي للفعاليات', 'Submit pre-execution evaluations'),
             'post_execution.view_branch' => $this->permission('post_execution', 'view', 'عرض إكمال ما بعد التنفيذ للفرع', 'View branch post-execution'),
             'post_execution.view_all' => $this->permission('post_execution', 'view_all', 'عرض جميع بيانات ما بعد التنفيذ', 'View all post-execution'),
             'post_execution.verify_branch' => $this->permission('post_execution', 'verify', 'التحقق من ما بعد التنفيذ للفرع', 'Verify branch post-execution'),
@@ -93,7 +95,7 @@ class EvaluationWorkflowAccessSeeder extends Seeder
                 'permissions' => [
                     'agenda.view', 'monthly_activities.view', 'monthly_activities.view_other_branches',
                     'branches.view.all', 'evaluation.view', 'evaluation.view_all', 'post_execution.view_all',
-                    'followup.monthly_plans.view', 'users.directory.view', 'profile.view',
+                    'followup.monthly_plans.view', 'users.directory.view', 'profile.view', 'evaluation.pre.submit', 'evaluation.scorecard.view',
                 ],
             ],
             'relations_officer' => [
@@ -105,7 +107,7 @@ class EvaluationWorkflowAccessSeeder extends Seeder
                 'name_ar' => 'مدير علاقات رئيسي',
                 'name_en' => 'Primary Relations Manager',
                 'permissions' => [
-                    'evaluation.view_all', 'evaluation.forms.manage', 'evaluation.questions.manage',
+                    'evaluation.scorecard.view', 'evaluation.view_all', 'evaluation.forms.manage', 'evaluation.questions.manage',
                     'evaluation.visibility.manage', 'post_execution.view_all',
                 ],
             ],

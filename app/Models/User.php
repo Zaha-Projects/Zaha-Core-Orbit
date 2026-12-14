@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Modules\Events\Models\MonthlyActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -160,11 +161,6 @@ class User extends Authenticatable
     public function bookingsReceived()
     {
         return $this->hasMany(Booking::class, 'received_by');
-    }
-
-    public function tripsCreated()
-    {
-        return $this->hasMany(Trip::class, 'created_by');
     }
 
     public function inAppNotifications()

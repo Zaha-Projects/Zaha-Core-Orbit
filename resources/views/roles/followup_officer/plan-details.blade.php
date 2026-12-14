@@ -22,7 +22,7 @@
             <p><i class="fas fa-building"></i> {{ $activity->branch?->name ?: '—' }}</p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span class="followup-plan-status">{{ $activity->status }}</span>
+            <span class="followup-plan-status">{{ \Illuminate\Support\Facades\Lang::has('evaluation.show.activity_statuses.'.$activity->status) ? __('evaluation.show.activity_statuses.'.$activity->status) : $activity->status }}</span>
             <a class="btn btn-light" href="{{ url()->previous() }}"><i class="fas fa-arrow-right"></i> {{ __('app.common.back') }}</a>
         </div>
     </header>

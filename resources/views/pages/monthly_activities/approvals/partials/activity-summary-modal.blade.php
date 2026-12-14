@@ -53,6 +53,12 @@
             </div>
         </div>
 
+        <div class="col-12">
+            <div class="approval-summary-box">
+                @include('pages.monthly_activities.activities._event_goals_summary', ['monthlyActivity' => $monthlyActivity])
+            </div>
+        </div>
+
         <div class="col-lg-6">
             <div class="approval-summary-box h-100">
                 <h4 class="h6 mb-2">الاحتياجات المطلوبة</h4>

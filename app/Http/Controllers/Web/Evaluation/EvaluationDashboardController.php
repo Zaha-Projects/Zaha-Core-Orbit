@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Web\Evaluation;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityEvaluation;
 use App\Models\Branch;
-use App\Models\MonthlyActivity;
-use App\Models\PostExecutionVerification;
+use App\Modules\Events\Models\MonthlyActivity;
+use App\Modules\Events\Models\PostExecutionVerification;
 use Illuminate\Http\Request;
 
 class EvaluationDashboardController extends Controller
@@ -15,8 +15,8 @@ class EvaluationDashboardController extends Controller
     {
         $user = $request->user();
         $activityQuery = MonthlyActivity::query()->where('is_archived', false);
-        $verificationQuery = PostExecutionVerification::query();
-        $evaluationQuery = ActivityEvaluation::query();
+        $verificationQuery = PostExecutionVerification::query()->whereNotNull('monthly_activity_id');
+        $evaluationQuery = ActivityEvaluation::query()->forSubjectType(\App\Modules\Events\Models\EventSubjectTypes::MONTHLY_ACTIVITY);
         $scopeBranchIds = null;
         if (! $user->can('evaluation.view_all')) {
             $ids = $user->scopedBranchIds();
@@ -39,7 +39,7 @@ class EvaluationDashboardController extends Controller
         $latest = (clone $evaluationQuery)->with(['activity.eventType', 'branch', 'evaluator', 'form'])->latest('submitted_at')->limit(8)->get();
         $lowScores = (clone $evaluationQuery)->with(['activity', 'branch'])->where('normalized_score', '<', 5)->orderBy('normalized_score')->limit(6)->get();
         $verificationSummary = (clone $verificationQuery)->selectRaw('status, count(*) total')->groupBy('status')->pluck('total', 'status');
-        $branchPerformance = ActivityEvaluation::query()
+        $branchPerformance = ActivityEvaluation::query()->forSubjectType(\App\Modules\Events\Models\EventSubjectTypes::MONTHLY_ACTIVITY)
             ->when($scopeBranchIds, fn ($query, $ids) => $query->whereIn('branch_id', $ids))
             ->select('branch_id')
             ->selectRaw('ROUND(AVG(normalized_score), 2) as average_score')
@@ -48,7 +48,7 @@ class EvaluationDashboardController extends Controller
             ->groupBy('branch_id')
             ->orderByDesc('average_score')
             ->get();
-        $monthlyTrend = ActivityEvaluation::query()
+        $monthlyTrend = ActivityEvaluation::query()->forSubjectType(\App\Modules\Events\Models\EventSubjectTypes::MONTHLY_ACTIVITY)
             ->when($scopeBranchIds, fn ($query, $ids) => $query->whereIn('branch_id', $ids))
             ->where('submitted_at', '>=', now()->subMonths(5)->startOfMonth())
             ->get(['submitted_at', 'normalized_score'])

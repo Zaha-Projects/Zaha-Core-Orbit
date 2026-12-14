@@ -1,0 +1,16 @@
+{
+ "seeder": "EvaluationDemoSeeder",
+ "html": "evaluation-user-guide.html",
+ "title": "دليل مستخدم التقييم والمتابعة",
+ "chapters": [
+  "index.md",
+  "01-followup-officer.md",
+  "02-evaluation-officer.md",
+  "03-relations.md",
+  "04-viewer-admin.md",
+  "workflows.md",
+  "calculations.md",
+  "notifications.md",
+  "faq.md"
+ ]
+}

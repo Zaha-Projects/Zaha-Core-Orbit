@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
-use App\Models\MonthlyActivity;
-use App\Models\MonthlyActivityTeam;
+use App\Modules\Events\Models\MonthlyActivity;
+use App\Modules\Events\Models\ExecutionTeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -13,6 +13,7 @@ use Tests\TestCase;
 class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\CreatesEventGoals;
 
     public function test_planning_form_saves_attendance_range_multiple_sponsors_and_center_availability(): void
     {
@@ -68,7 +69,7 @@ class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
             ],
         ]);
 
-        MonthlyActivityTeam::query()->create([
+        ExecutionTeamMember::query()->create([
             'monthly_activity_id' => $activity->id,
             'team_name' => 'Operations',
             'member_name' => 'Member One',
@@ -121,9 +122,6 @@ class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
         $supervisor = User::factory()->create(['branch_id' => $branch->id]);
         $supervisor->assignRole('supervisor');
 
-        $evaluationOfficer = User::factory()->create(['branch_id' => $branch->id, 'status' => 'active']);
-        $evaluationOfficer->assignRole('evaluation_officer');
-
         $this->actingAs($supervisor)
             ->patch(route('role.relations.activities.close', $activity), $postExecutionPayload)
             ->assertRedirect(route('role.relations.activities.index'));
@@ -131,7 +129,8 @@ class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
         $activity->refresh();
 
         $this->assertSame('closed', $activity->status);
-        $this->assertSame($evaluationOfficer->id, $activity->evaluation_assigned_user_id);
+        // The legacy evaluation assignment is gone; evaluation happens in the evaluation workflow.
+        $this->assertNull($activity->evaluation_assigned_user_id);
     }
 
     private function relationsOfficer(): User
@@ -165,6 +164,7 @@ class MonthlyActivityExecutionCompletionRegressionTest extends TestCase
             'location_type' => 'inside_center',
             'internal_location' => 'Training Hall',
             'description' => 'A complete activity description for production regression coverage.',
+            ...$this->eventGoalPayload(),
             'expected_attendance_from' => 40,
             'expected_attendance_to' => 65,
             'needs_volunteers' => 1,

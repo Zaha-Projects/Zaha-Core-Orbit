@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
-use App\Models\MonthlyActivity;
+use App\Modules\Events\Models\MonthlyActivity;
 use App\Models\Role;
 use App\Models\User;
+use App\Modules\Events\Support\PostExecutionVerificationIdentity;
 use App\Services\ActivityEvaluationService;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RolesSeeder;
@@ -185,6 +187,18 @@ class ActivityEvaluationWorkflowTest extends TestCase
             'evaluation_form_id' => (string) $form->id,
             'answers' => [$question->id => ['score' => 8]],
             'notes' => 'تقييم مكتمل',
+            'satisfaction' => [
+                'service_recipients' => ['percent' => 90],
+                'partners' => ['not_applicable' => '1'],
+                'employees' => ['percent' => 80],
+            ],
+            'attendance' => ['total' => 25, 'suitable' => 20],
+            'conformity' => ['location' => 'as_planned', 'target_group' => 'as_planned'],
+            'impact' => ['percent' => 70],
+            'departments' => collect(config('evaluation.departments'))
+                ->flatMap(fn ($department) => array_keys($department['items']))
+                ->mapWithKeys(fn ($code) => [$code => ['option' => 'not_applicable']])
+                ->all(),
         ])->assertRedirect();
 
         $this->assertDatabaseHas('activity_evaluations', [
@@ -210,6 +224,11 @@ class ActivityEvaluationWorkflowTest extends TestCase
 
         $this->assertSame(45, data_get($verification->fresh()->original_value, 'value'));
         $this->assertSame(40, data_get($verification->fresh()->corrected_value, 'value'));
+        $this->assertSame(1, AuditLog::query()
+            ->where('action', 'post_execution_verified')
+            ->where('entity_type', PostExecutionVerificationIdentity::currentWriteType())
+            ->where('entity_id', $verification->id)
+            ->count());
         $evaluation = $service->submit($activity, $form, $user, [$q1->id => ['score' => 4], $q2->id => ['score' => 8]]);
         $this->assertEquals(7.0, (float) $evaluation->normalized_score);
         $this->assertSame('evaluated', $activity->fresh()->status);

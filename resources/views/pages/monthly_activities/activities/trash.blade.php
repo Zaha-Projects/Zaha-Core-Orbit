@@ -67,7 +67,7 @@
                             <td class="text-end">
                                 <div class="d-inline-flex gap-2">
                                     <button class="btn btn-sm btn-outline-dark" type="button" data-bs-toggle="modal" data-bs-target="#deletedMonthlyActivityModal{{ $activity->id }}">عرض</button>
-                                    @if(auth()->user()?->hasAnyRole(['super_admin', 'admin']))
+                                    @if(auth()->user()?->hasRole('super_admin'))
                                         <form method="POST" action="{{ route('role.relations.activities.trash.restore', $activity->id) }}">
                                             @csrf
                                             @method('PATCH')

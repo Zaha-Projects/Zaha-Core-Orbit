@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Modules\Events\Models\MonthlyActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -52,10 +53,5 @@ class Branch extends Model
     public function maintenanceRequests()
     {
         return $this->hasMany(MaintenanceRequest::class);
-    }
-
-    public function vehicles()
-    {
-        return $this->hasMany(Vehicle::class);
     }
 }

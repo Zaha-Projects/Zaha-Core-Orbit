@@ -67,12 +67,9 @@ class UsersSeeder extends Seeder
             ['name' => 'رئيس قسم الاتصال -  ', 'email' => 'communication-head@zaha.test', 'role' => 'communication_head', 'branch' => 'amman', 'phone' => '0790001011'],
             ['name' => 'مسؤول المالية -  ', 'email' => 'finance-officer@zaha.test', 'role' => 'finance_officer', 'branch' => 'amman', 'phone' => '0790001012'],
             ['name' => 'مسؤول الصيانة -  ', 'email' => 'maintenance-officer@zaha.test', 'role' => 'maintenance_officer', 'branch' => 'amman', 'phone' => '0790001013'],
-            ['name' => 'مسؤول النقل -  ', 'email' => 'transport-officer@zaha.test', 'role' => 'transport_officer', 'branch' => 'amman', 'phone' => '0790001014'],
             ['name' => 'مستعرض التقارير -  ', 'email' => 'reports-viewer@zaha.test', 'role' => 'reports_viewer', 'branch' => 'amman', 'phone' => '0790001015'],
             ['name' => 'موظف -  ', 'email' => 'staff@zaha.test', 'role' => 'staff', 'branch' => 'amman', 'phone' => '0790001016'],
             ['name' => 'مدير الحركة -  ', 'email' => 'movement-manager@zaha.test', 'role' => 'movement_manager', 'branch' => 'amman', 'phone' => '0790001017'],
-            ['name' => 'محرر الحركة -  ', 'email' => 'movement-editor@zaha.test', 'role' => 'movement_editor', 'branch' => 'amman', 'phone' => '0790001018'],
-            ['name' => 'مستعرض الحركة -  ', 'email' => 'movement-viewer@zaha.test', 'role' => 'movement_viewer', 'branch' => 'amman', 'phone' => '0790001019'],
             ['name' => 'منسق التطوع -  ', 'email' => 'volunteer-coordinator@zaha.test', 'role' => 'volunteer_coordinator', 'branch' => 'amman', 'phone' => '0790001020'],
             ['name' => 'مدير الوحدة الإدارية -  ', 'email' => 'administrative-unit-manager@zaha.test', 'role' => 'administrative_unit_manager', 'branch' => 'amman', 'phone' => '0790001021'],
         ];

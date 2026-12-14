@@ -35,6 +35,10 @@
         <div class="verification-overview__progress"><div class="d-flex justify-content-between small fw-bold mb-2"><span>{{ __('evaluation.form.completion') }}</span><span>{{ $verificationProgress }}%</span></div><div class="progress" role="progressbar" aria-valuenow="{{ $verificationProgress }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:{{ $verificationProgress }}%"></div></div></div>
     </section>
 
+    @if (session('success'))
+        <div class="alert alert-success shadow-sm" role="status">{{ session('success') }}</div>
+    @endif
+
     @if ($errors->any())
         <div class="alert alert-danger shadow-sm" role="alert">
             <strong>{{ __('evaluation.validation.fix_errors') }}</strong>

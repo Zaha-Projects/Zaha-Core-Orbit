@@ -9,7 +9,7 @@
             'label' => $definition['label'] ?? $key,
             'implemented' => $implemented,
             'status_label' => $implemented ? 'تم التنفيذ' : 'لم يتم التنفيذ',
-            'feedback' => $row['post_feedback'] ?? $row['evaluation_reason'] ?? $row['notes'] ?? $row['reason'] ?? null,
+            'feedback' => $row['post_feedback'] ?? $row['notes'] ?? $row['reason'] ?? null,
         ];
     })->values();
     $implementedNeeds = $needs->where('implemented', true)->count();

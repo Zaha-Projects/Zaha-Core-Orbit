@@ -23,7 +23,6 @@
                     <span class="lookup-kpi">الوحدات: {{ $departmentUnits->count() }}</span>
                     <span class="lookup-kpi">التصنيفات: {{ $eventCategories->count() }}</span>
                     <span class="lookup-kpi">الحالات: {{ $statusLookups->flatten(1)->count() }}</span>
-                    <span class="lookup-kpi">أسئلة التقييم: {{ $evaluationQuestions->count() }}</span>
                 </div>
             </div>
         </div>
@@ -275,72 +274,6 @@
             <div class="col-12">
                 <div class="card event-card">
                     <div class="card-body">
-                        <h2 class="h5 mb-3">الفئات المستهدفة</h2>
-
-                        <form method="POST" action="{{ route('role.super_admin.events_lookups.target_groups.store') }}" class="row g-2 mb-4 lookup-create-form">
-                            @csrf
-                            <div class="col-12 col-lg-5">
-                                <input class="form-control" name="name" placeholder="اسم الفئة المستهدفة" required>
-                            </div>
-                            <div class="col-6 col-lg-2">
-                                <input class="form-control" type="number" min="0" name="sort_order" placeholder="الترتيب">
-                            </div>
-                            <div class="col-6 col-lg-2 d-flex align-items-center">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="is_other" value="1" id="target_group_other">
-                                    <label class="form-check-label" for="target_group_other">خيار أخرى</label>
-                                </div>
-                            </div>
-                            <div class="col-12 col-lg-1">
-                                <button class="btn btn-primary w-100" type="submit">إضافة</button>
-                            </div>
-                        </form>
-
-                        <div class="table-responsive">
-                            <table class="table table-sm align-middle">
-                                <thead>
-                                    <tr>
-                                        <th>الاسم</th>
-                                        <th>الترتيب</th>
-                                        <th>خيار أخرى</th>
-                                        <th>الحالة</th>
-                                        <th class="text-end">إجراءات</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($targetGroups as $group)
-                                        <tr>
-                                            <form method="POST" action="{{ route('role.super_admin.events_lookups.target_groups.update', $group) }}">
-                                                @csrf
-                                                @method('PUT')
-                                                <td><input class="form-control" name="name" value="{{ $group->name }}" required></td>
-                                                <td><input class="form-control" type="number" min="0" name="sort_order" value="{{ $group->sort_order ?? 0 }}"></td>
-                                                <td>
-                                                    <label class="form-check form-switch lookup-switch mb-0">
-                                                        <input class="form-check-input" type="checkbox" name="is_other" value="1" {{ $group->is_other ? 'checked' : '' }}>
-                                                        <span class="form-check-label">{{ $group->is_other ? 'نعم' : 'لا' }}</span>
-                                                    </label>
-                                                </td>
-                                                <td>
-                                                    <label class="form-check form-switch lookup-switch mb-0">
-                                                        <input class="form-check-input" type="checkbox" name="is_active" value="1" {{ $group->is_active ? 'checked' : '' }}>
-                                                        <span class="form-check-label">{{ $group->is_active ? 'مفعّل' : 'غير مفعّل' }}</span>
-                                                    </label>
-                                                </td>
-                                                <td class="text-end"><button class="btn btn-outline-primary btn-sm" type="submit">حفظ</button></td>
-                                            </form>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-12">
-                <div class="card event-card">
-                    <div class="card-body">
                         <h2 class="h5 mb-3">الحالات</h2>
 
                         <form method="POST" action="{{ route('role.super_admin.events_lookups.status_lookups.store') }}" class="row g-2 mb-4 lookup-create-form">
@@ -489,65 +422,6 @@
                             </table>
                         </div>
 
-                        <h2 class="h5 mb-3">أسئلة التقييم</h2>
-
-                        <form method="POST" action="{{ route('role.super_admin.events_lookups.evaluation_questions.store') }}" class="row g-2 mb-4 lookup-create-form">
-                            @csrf
-                            <div class="col-12 col-lg-6">
-                                <input class="form-control" name="question" placeholder="نص السؤال" required>
-                            </div>
-                            <div class="col-6 col-lg-2">
-                                <select class="form-select" name="answer_type" required>
-                                    <option value="score_5">درجة من 5</option>
-                                    <option value="text">نصي</option>
-                                </select>
-                            </div>
-                            <div class="col-6 col-lg-2">
-                                <input class="form-control" type="number" min="0" name="sort_order" placeholder="الترتيب">
-                            </div>
-                            <div class="col-12 col-lg-2">
-                                <button class="btn btn-primary w-100" type="submit">إضافة</button>
-                            </div>
-                        </form>
-
-                        <div class="table-responsive">
-                            <table class="table table-sm align-middle">
-                                <thead>
-                                    <tr>
-                                        <th>السؤال</th>
-                                        <th>نوع الإجابة</th>
-                                        <th>الترتيب</th>
-                                        <th>الحالة</th>
-                                        <th class="text-end">إجراءات</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($evaluationQuestions as $question)
-                                        <tr>
-                                            <form method="POST" action="{{ route('role.super_admin.events_lookups.evaluation_questions.update', $question) }}">
-                                                @csrf
-                                                @method('PUT')
-                                                <td><input class="form-control" name="question" value="{{ $question->question }}" required></td>
-                                                <td>
-                                                    <select class="form-select" name="answer_type" required>
-                                                        <option value="score_5" {{ $question->answer_type === 'score_5' ? 'selected' : '' }}>درجة من 5</option>
-                                                        <option value="text" {{ $question->answer_type === 'text' ? 'selected' : '' }}>نصي</option>
-                                                    </select>
-                                                </td>
-                                                <td><input class="form-control" type="number" min="0" name="sort_order" value="{{ $question->sort_order ?? 0 }}"></td>
-                                                <td>
-                                                    <label class="form-check form-switch lookup-switch mb-0">
-                                                        <input class="form-check-input" type="checkbox" name="is_active" value="1" {{ $question->is_active ? 'checked' : '' }}>
-                                                        <span class="form-check-label">{{ $question->is_active ? 'مفعّل' : 'غير مفعّل' }}</span>
-                                                    </label>
-                                                </td>
-                                                <td class="text-end"><div class="d-flex gap-2 justify-content-end"><button class="btn btn-outline-primary btn-sm" type="submit" name="action_type" value="save">حفظ</button><button class="btn btn-outline-danger btn-sm" type="submit" name="action_type" value="delete" onclick="return confirm('تأكيد حذف السؤال؟')">حذف</button></div></td>
-                                            </form>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
                     </div>
                 </div>
             </div>
