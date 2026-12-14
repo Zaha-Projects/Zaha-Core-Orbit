@@ -122,6 +122,7 @@
             <li class="side-item {{ request()->routeIs('directory.users.*') ? 'selected' : '' }}"><a href="{{ route('directory.users.index') }}"><i class="fas fa-address-book"></i><span>{{ __('evaluation.followup.sidebar.user_directory') }}</span></a></li>
             <li class="side-item {{ request()->routeIs('profile.*') ? 'selected' : '' }}"><a href="{{ route('profile.show') }}"><i class="fas fa-user"></i><span>{{ __('evaluation.followup.sidebar.profile') }}</span></a></li>
             <li class="side-item {{ request()->routeIs('site-guide.*') ? 'selected' : '' }}"><a href="{{ route('site-guide.index') }}"><i class="fas fa-book-open"></i><span>دليل الموقع</span></a></li>
+            <li class="side-item {{ request()->routeIs('guides.*') ? 'selected' : '' }}"><a href="{{ route('guides.index') }}"><i class="fas fa-book"></i><span>{{ __('guides.title') }}</span></a></li>
             @else
             <li class="side-item {{ $currentRoute === 'dashboard' ? 'selected' : '' }}">
                 <a href="{{ route('dashboard') }}"><i class="fas fa-gauge-high"></i><span data-i18n="menu_dashboard">{{ __('app.common.dashboard') }}</span></a>
@@ -142,6 +143,7 @@
                 <a href="{{ route('directory.users.index') }}"><i class="fas fa-address-book"></i><span>دليل المستخدمين</span></a>
             </li>
             <li class="side-item {{ request()->routeIs('site-guide.*') ? 'selected' : '' }}"><a href="{{ route('site-guide.index') }}"><i class="fas fa-book-open"></i><span>دليل الموقع</span></a></li>
+            <li class="side-item {{ request()->routeIs('guides.*') ? 'selected' : '' }}"><a href="{{ route('guides.index') }}"><i class="fas fa-book"></i><span>{{ __('guides.title') }}</span></a></li>
 
             @if ($canAccessAdminSidebar)
                 <li class="side-comment px-3 pt-2">الإدارة والصلاحيات</li>
