@@ -160,6 +160,19 @@ Route::middleware('auth')->group(function () {
     Route::patch('/dashboard/evaluations/{activityEvaluation}/visibility', [ActivityEvaluationsController::class, 'updateVisibility'])->name('evaluations.visibility.update');
     Route::get('/dashboard/branch-scorecard', [BranchScorecardController::class, 'index'])->middleware('permission:evaluation.scorecard.view')->name('evaluations.scorecard.index');
     Route::get('/dashboard/branch-scorecard/{branch}', [BranchScorecardController::class, 'show'])->middleware('permission:evaluation.scorecard.view')->name('evaluations.scorecard.show');
+    Route::prefix('dashboard/evaluation-sheet')->name('evaluations.sheet.')->group(function () {
+        $sheet = \App\Modules\Evaluation\Http\Controllers\EvaluationSheetController::class;
+        Route::get('/', [$sheet, 'index'])->middleware('permission:evaluation.sheet.manage|evaluation.scorecard.view')->name('index');
+        Route::get('/events/{monthlyActivity}', [$sheet, 'review'])->middleware('permission:evaluation.sheet.manage|evaluation.scorecard.view')->whereNumber('monthlyActivity')->name('events.edit');
+        Route::put('/events/{monthlyActivity}', [$sheet, 'saveReview'])->middleware('permission:evaluation.sheet.manage')->whereNumber('monthlyActivity')->name('events.update');
+        Route::get('/{branch}', [$sheet, 'show'])->middleware('permission:evaluation.sheet.manage|evaluation.scorecard.view')->whereNumber('branch')->name('show');
+        Route::put('/{branch}/{section}', [$sheet, 'update'])->middleware('permission:evaluation.sheet.manage')->whereNumber('branch')->where('section', 'plan|departments|accounts')->name('update');
+    });
+    Route::prefix('dashboard/impact-measures')->name('evaluations.impact.')->group(function () {
+        Route::get('/', [\App\Modules\Evaluation\Http\Controllers\ImpactMeasureController::class, 'index'])->middleware('permission:evaluation.impact.manage|evaluation.scorecard.view')->name('index');
+        Route::get('/{branch}/edit', [\App\Modules\Evaluation\Http\Controllers\ImpactMeasureController::class, 'edit'])->middleware('permission:evaluation.impact.manage')->whereNumber('branch')->name('edit');
+        Route::put('/{branch}', [\App\Modules\Evaluation\Http\Controllers\ImpactMeasureController::class, 'update'])->middleware('permission:evaluation.impact.manage')->whereNumber('branch')->name('update');
+    });
     Route::prefix('dashboard/pre-evaluations')->name('evaluations.pre.')->group(function () {
         Route::get('/', [PreEvaluationController::class, 'index'])->middleware('permission:evaluation.pre.submit|evaluation.view_all')->name('index');
         Route::get('/activities/{monthlyActivity}/create', [PreEvaluationController::class, 'create'])->middleware('permission:evaluation.pre.submit')->name('create');

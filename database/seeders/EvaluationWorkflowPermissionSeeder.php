@@ -24,6 +24,8 @@ class EvaluationWorkflowPermissionSeeder extends Seeder
             ['name' => 'evaluation.scorecard.view', 'module' => 'evaluation', 'action' => 'view', 'name_ar' => 'عرض التقييم العام للفروع', 'name_en' => 'View branch scorecard'],
             ['name' => 'evaluation.pre.submit', 'module' => 'evaluation', 'action' => 'submit', 'name_ar' => 'التقييم القبلي للفعاليات', 'name_en' => 'Submit pre-execution evaluations'],
             ['name' => 'evaluation.visibility.manage', 'module' => 'evaluation', 'action' => 'manage', 'name_ar' => 'إدارة ظهور التقييم', 'name_en' => 'Manage evaluation visibility'],
+            ['name' => 'evaluation.impact.manage', 'module' => 'evaluation', 'action' => 'manage', 'name_ar' => 'إدخال قياس الأثر الربعي للفروع', 'name_en' => 'Enter quarterly branch impact measures'],
+            ['name' => 'evaluation.sheet.manage', 'module' => 'evaluation', 'action' => 'manage', 'name_ar' => 'إدخال صحيفة تقييم الفروع الشهرية', 'name_en' => 'Enter the monthly branch evaluation sheet'],
             ['name' => 'post_execution.view_branch', 'module' => 'post_execution', 'action' => 'view', 'name_ar' => 'عرض إكمال ما بعد التنفيذ للفرع', 'name_en' => 'View branch post-execution'],
             ['name' => 'post_execution.view_all', 'module' => 'post_execution', 'action' => 'view_all', 'name_ar' => 'عرض جميع بيانات ما بعد التنفيذ', 'name_en' => 'View all post-execution'],
             ['name' => 'post_execution.verify_branch', 'module' => 'post_execution', 'action' => 'verify', 'name_ar' => 'التحقق من ما بعد التنفيذ للفرع', 'name_en' => 'Verify branch post-execution'],
@@ -74,13 +76,13 @@ class EvaluationWorkflowPermissionSeeder extends Seeder
             'evaluation_officer' => [
                 'agenda.view', 'monthly_activities.view', 'monthly_activities.view_other_branches',
                 'evaluation.view', 'evaluation.view_all', 'post_execution.view_all', 'branches.view.all',
-                'followup.monthly_plans.view', 'evaluation.pre.submit', 'evaluation.scorecard.view',
+                'followup.monthly_plans.view', 'evaluation.pre.submit', 'evaluation.scorecard.view', 'evaluation.impact.manage', 'evaluation.sheet.manage',
             ],
             'evaluation_followup_viewer' => ['evaluation.view_all', 'evaluation.scorecard.view', 'post_execution.view_all'],
             'relations_officer' => ['evaluation.view_branch', 'evaluation.visibility.manage'],
             'relations_manager' => [
                 'evaluation.scorecard.view', 'evaluation.view_all', 'evaluation.forms.manage', 'evaluation.questions.manage',
-                'evaluation.visibility.manage', 'post_execution.view_all',
+                'evaluation.visibility.manage', 'post_execution.view_all', 'evaluation.impact.manage', 'evaluation.sheet.manage',
             ],
         ];
 

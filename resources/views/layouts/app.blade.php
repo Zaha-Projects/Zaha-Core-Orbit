@@ -133,6 +133,12 @@
             @can('evaluation.scorecard.view')
                 <li class="side-item {{ request()->routeIs('evaluations.scorecard.*') ? 'selected' : '' }}"><a href="{{ route('evaluations.scorecard.index') }}"><i class="fas fa-ranking-star"></i><span>التقييم العام للفروع</span></a></li>
             @endcan
+            @canany(['evaluation.impact.manage', 'evaluation.scorecard.view'])
+                <li class="side-item {{ request()->routeIs('evaluations.impact.*') ? 'selected' : '' }}"><a href="{{ route('evaluations.impact.index') }}"><i class="fas fa-seedling"></i><span>قياس الأثر الربعي</span></a></li>
+            @endcanany
+            @canany(['evaluation.sheet.manage', 'evaluation.scorecard.view'])
+                <li class="side-item {{ request()->routeIs('evaluations.sheet.*') ? 'selected' : '' }}"><a href="{{ route('evaluations.sheet.index') }}"><i class="fas fa-table-list"></i><span>صحيفة تقييم الفروع</span></a></li>
+            @endcanany
             @if($user?->hasRole('evaluation_followup_viewer') && $user?->can('evaluation.view_all'))
                 <li class="side-item {{ request()->routeIs('evaluations.index') || request()->routeIs('evaluations.show') ? 'selected' : '' }}"><a href="{{ route('evaluations.index') }}"><i class="fas fa-clipboard-check"></i><span>تقييمات الفعاليات</span></a></li>
             @endif
